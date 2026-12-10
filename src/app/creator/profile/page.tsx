@@ -36,6 +36,7 @@ export default async function CreatorProfilePage() {
           avatarImage: creatorProfiles.avatarImage,
           coverImage: creatorProfiles.coverImage,
           referralCode: creatorProfiles.referralCode,
+          bioLayout: creatorProfiles.bioLayout,
         })
         .from(creatorProfiles)
         .where(eq(creatorProfiles.userId, session.user.id));

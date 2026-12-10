@@ -110,24 +110,53 @@ const earningsData = [
   { month: "Ags", amount: 8450000 },
 ];
 
-export function PendapatanView() {
+export interface CreatorTransactionItem {
+  id: string;
+  vehicle: string;
+  type: string;
+  dealer: string;
+  amount: string;
+  rawAmount: number;
+  status: string;
+  date: string;
+  isPositive: boolean;
+}
+
+export function PendapatanView({
+  initialBalance,
+  initialTotalEarned,
+  initialTransactionsList,
+  savedBank,
+}: {
+  initialBalance?: number;
+  initialTotalEarned?: number;
+  initialTransactionsList?: CreatorTransactionItem[];
+  savedBank?: {
+    bankName?: string | null;
+    accountNumber?: string | null;
+    accountHolderName?: string | null;
+  };
+} = {}) {
   const [withdrawOpen, setWithdrawOpen] = useState(false);
-  const [balance, setBalance] = useState(8450000);
+  const [balance, setBalance] = useState(initialBalance ?? 0);
   const [trxFilter, setTrxFilter] = useState<"all" | "in" | "out">("all");
   const [showAllModal, setShowAllModal] = useState(false);
   const [searchTrx, setSearchTrx] = useState("");
-  const [transactionsList, setTransactionsList] = useState(initialTransactions);
+  const [transactionsList, setTransactionsList] = useState<CreatorTransactionItem[]>(
+    initialTransactionsList ?? []
+  );
+  void initialTotalEarned;
 
-  const handleWithdrawSuccess = (amount: number, bankName: string) => {
+  const handleWithdrawSuccess = (amount: number, bankName: string, fee?: number) => {
     setBalance((prev) => Math.max(0, prev - amount));
-    const newTrx = {
+    const newTrx: CreatorTransactionItem = {
       id: `TRX-${Math.floor(1000 + Math.random() * 9000)}`,
       vehicle: `Penarikan Dana ke ${bankName}`,
-      type: `Transfer ke ${bankName}`,
-      dealer: "Admin Carpaign",
+      type: fee !== undefined ? `Biaya kliring Rp${fee.toLocaleString("id-ID")}` : `Transfer ke ${bankName}`,
+      dealer: bankName,
       amount: `- Rp${amount.toLocaleString("id-ID")}`,
       rawAmount: -amount,
-      status: "Diproses",
+      status: "Berhasil",
       date: "Hari ini",
       isPositive: false,
     };
@@ -476,6 +505,7 @@ export function PendapatanView() {
         onOpenChange={setWithdrawOpen}
         currentBalance={balance}
         onSuccess={handleWithdrawSuccess}
+        savedBank={savedBank}
       />
     </>
   );

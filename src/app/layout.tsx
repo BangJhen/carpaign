@@ -1,9 +1,11 @@
 import type { Metadata } from "next";
+import { Suspense } from "react";
 import { Plus_Jakarta_Sans } from "next/font/google";
 import "./globals.css";
 import { cn } from "@/lib/utils";
 import { TooltipProvider } from "@/components/ui/tooltip";
 import { Toaster } from "@/components/ui/sonner";
+import { NavigationProgress } from "@/components/layout/NavigationProgress";
 
 const plusJakartaSans = Plus_Jakarta_Sans({
   variable: "--font-sans",
@@ -23,6 +25,9 @@ export default function RootLayout({
   return (
     <html lang="id" className={cn(plusJakartaSans.variable, "dark")} suppressHydrationWarning>
       <body className="antialiased min-h-screen font-sans" suppressHydrationWarning>
+          <Suspense fallback={null}>
+            <NavigationProgress />
+          </Suspense>
           <TooltipProvider>{children}</TooltipProvider>
           <Toaster
             theme="dark"

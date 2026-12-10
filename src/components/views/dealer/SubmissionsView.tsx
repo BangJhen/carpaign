@@ -16,6 +16,7 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { toast } from "sonner";
 import { SocialIcon } from "@/components/ui/social-icons";
+import { reviewSubmission } from "@/app/actions/submissions";
 
 const fadeUp = {
   hidden: { opacity: 0, y: 16 },
@@ -162,8 +163,14 @@ const filterTabs: { key: SubmissionStatus | "all"; label: string }[] = [
   { key: "rejected", label: "Ditolak" },
 ];
 
-export function SubmissionsView() {
-  const [submissions, setSubmissions] = useState<SubmissionItem[]>(INITIAL_SUBMISSIONS);
+export function SubmissionsView({
+  initialSubmissions,
+}: {
+  initialSubmissions?: SubmissionItem[];
+} = {}) {
+  const [submissions, setSubmissions] = useState<SubmissionItem[]>(
+    initialSubmissions ?? []
+  );
   const [activeTab, setActiveTab] = useState<SubmissionStatus | "all">("all");
   const [searchQuery, setSearchQuery] = useState("");
 
@@ -192,11 +199,16 @@ export function SubmissionsView() {
     setApproveConfirmItem(item);
   };
 
-  const handleConfirmApproval = () => {
+  const handleConfirmApproval = async () => {
     if (!approveConfirmItem) return;
     setIsProcessing(true);
 
-    setTimeout(() => {
+    try {
+      await reviewSubmission({
+        submissionId: approveConfirmItem.id,
+        decision: "approved",
+        feedback: "Konten telah disetujui oleh dealer.",
+      });
       setSubmissions((prev) =>
         prev.map((s) =>
           s.id === approveConfirmItem.id
@@ -205,14 +217,17 @@ export function SubmissionsView() {
         )
       );
       if (previewItem && previewItem.id === approveConfirmItem.id) {
-        setPreviewItem((prev) => prev ? { ...prev, status: "approved" } : null);
+        setPreviewItem((prev) => (prev ? { ...prev, status: "approved" } : null));
       }
-      toast.success("Konten berhasil disetujui", {
-        description: `Draf konten dari ${approveConfirmItem.creator} telah disetujui. Notifikasi pembayaran telah diteruskan.`,
+      toast.success("Konten berhasil disetujui & honor dirilis", {
+        description: `Honor ${approveConfirmItem.compensation} otomatis masuk ke dompet ${approveConfirmItem.creator}.`,
       });
-      setIsProcessing(false);
       setApproveConfirmItem(null);
-    }, 400);
+    } catch (err) {
+      toast.error(err instanceof Error ? err.message : "Gagal menyetujui konten.");
+    } finally {
+      setIsProcessing(false);
+    }
   };
 
   const handleOpenRevisionModal = (item: SubmissionItem, e?: React.MouseEvent) => {
@@ -221,7 +236,7 @@ export function SubmissionsView() {
     setRevisionNote(item.note || "");
   };
 
-  const handleConfirmRevision = () => {
+  const handleConfirmRevision = async () => {
     if (!revisionItem) return;
     if (!revisionNote.trim()) {
       toast.error("Catatan revisi wajib diisi", {
@@ -231,7 +246,12 @@ export function SubmissionsView() {
     }
 
     setIsProcessing(true);
-    setTimeout(() => {
+    try {
+      await reviewSubmission({
+        submissionId: revisionItem.id,
+        decision: "revision",
+        feedback: revisionNote.trim(),
+      });
       setSubmissions((prev) =>
         prev.map((s) =>
           s.id === revisionItem.id
@@ -240,15 +260,20 @@ export function SubmissionsView() {
         )
       );
       if (previewItem && previewItem.id === revisionItem.id) {
-        setPreviewItem((prev) => prev ? { ...prev, status: "revision", note: revisionNote.trim() } : null);
+        setPreviewItem((prev) =>
+          prev ? { ...prev, status: "revision", note: revisionNote.trim() } : null
+        );
       }
       toast.success("Permintaan revisi dikirim", {
         description: `Catatan revisi telah dikirimkan kepada ${revisionItem.creator}.`,
       });
-      setIsProcessing(false);
       setRevisionItem(null);
       setRevisionNote("");
-    }, 400);
+    } catch (err) {
+      toast.error(err instanceof Error ? err.message : "Gagal mengirim catatan revisi.");
+    } finally {
+      setIsProcessing(false);
+    }
   };
 
   return (

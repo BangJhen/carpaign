@@ -32,16 +32,26 @@ export async function GET(
 
   const ref = new URL(request.url).searchParams.get("c")?.trim().slice(0, 64);
   let creatorId: string | null = null;
+  let creatorName: string | null = null;
   if (ref) {
-    const [creator] = await db.select({ userId: creatorProfiles.userId })
+    const [creator] = await db.select({
+      userId: creatorProfiles.userId,
+      fullName: creatorProfiles.fullName,
+      username: creatorProfiles.username,
+    })
       .from(creatorProfiles).where(eq(creatorProfiles.referralCode, ref)).limit(1);
     creatorId = creator?.userId ?? null;
+    creatorName = creator?.fullName || creator?.username || ref;
   }
 
+  const leadId = crypto.randomUUID();
+  const leadCode = leadId.slice(0, 6).toUpperCase();
+
   await db.insert(leadClicks).values({
-    campaignId: row.id, dealerId: row.dealerId, creatorId,
+    id: leadId, campaignId: row.id, dealerId: row.dealerId, creatorId,
   });
-  const message = `Halo, saya tertarik dengan kampanye ${row.title} (ID: ${row.id.slice(0, 8)}) dari CARPAIGN.`;
+  const refTag = creatorName ? ` | Kreator: ${creatorName}` : "";
+  const message = `Halo, saya tertarik dengan kampanye ${row.title} [Kode: #${leadCode}${refTag}] dari CARPAIGN.`;
   const destination = new URL(`https://wa.me/${phone}`);
   destination.searchParams.set("text", message);
   return NextResponse.redirect(destination, {

@@ -11,12 +11,18 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Power, CreditCard, ChevronDown, Check, Loader2 } from "lucide-react";
 import { toast } from "sonner";
+import { requestCreatorWithdrawal } from "@/app/actions/creatorWallet";
 
 interface WithdrawModalProps {
   open: boolean;
   onOpenChange: (open: boolean) => void;
-  onSuccess?: (amount: number, bankName: string) => void;
+  onSuccess?: (amount: number, bankName: string, fee?: number) => void;
   currentBalance?: number;
+  savedBank?: {
+    bankName?: string | null;
+    accountNumber?: string | null;
+    accountHolderName?: string | null;
+  };
 }
 
 const BANKS = [
@@ -26,19 +32,17 @@ const BANKS = [
   { id: "bri", name: "Bank BRI", logo: "BRI" },
 ];
 
-export function WithdrawModal({ open, onOpenChange, onSuccess, currentBalance = 8450000 }: WithdrawModalProps) {
-  const [selectedBank, setSelectedBank] = useState(BANKS[0]);
+export function WithdrawModal({ open, onOpenChange, onSuccess, currentBalance = 8450000, savedBank }: WithdrawModalProps) {
+  const initialBank = BANKS.find((b) => b.name === savedBank?.bankName) || BANKS[0];
+  const [selectedBank, setSelectedBank] = useState(initialBank);
   const [bankOpen, setBankOpen] = useState(false);
+  const [accountNumber, setAccountNumber] = useState(savedBank?.accountNumber || "1234567890");
+  const [accountHolderName, setAccountHolderName] = useState(savedBank?.accountHolderName || "Kreator CARPAIGN");
   const [amount, setAmount] = useState("");
   const [isLoading, setIsLoading] = useState(false);
   const [success, setSuccess] = useState(false);
 
   const BALANCE = currentBalance;
-
-  const formatRupiah = (val: string) => {
-    const num = val.replace(/\D/g, "");
-    return num ? parseInt(num).toLocaleString("id-ID") : "";
-  };
 
   const handleAmountChange = (e: React.ChangeEvent<HTMLInputElement>) => {
     const raw = e.target.value.replace(/\D/g, "").replace(/^0+/, "");
@@ -46,6 +50,8 @@ export function WithdrawModal({ open, onOpenChange, onSuccess, currentBalance = 
   };
 
   const numericAmount = parseInt(amount.replace(/\./g, "") || "0");
+  const withdrawalFee = numericAmount >= 50000 ? Math.min(Math.round(numericAmount * 0.02), 10000) : 0;
+  const netReceived = Math.max(0, numericAmount - withdrawalFee);
 
   const handleWithdraw = async () => {
     if (!numericAmount || numericAmount < 50000) {
@@ -56,21 +62,35 @@ export function WithdrawModal({ open, onOpenChange, onSuccess, currentBalance = 
       toast.error("Nominal melebihi saldo tersedia!");
       return;
     }
-    setIsLoading(true);
-    await new Promise((r) => setTimeout(r, 1800));
-    setIsLoading(false);
-    setSuccess(true);
-    if (onSuccess) {
-      onSuccess(numericAmount, selectedBank.name);
+    if (!accountNumber.trim() || !accountHolderName.trim()) {
+      toast.error("Lengkapi nomor dan nama pemilik rekening.");
+      return;
     }
-    toast.success("Penarikan dana berhasil diproses!", {
-      description: `Rp${amount} akan tiba dalam 1 hari kerja ke ${selectedBank.name}.`,
-    });
-    setTimeout(() => {
-      setSuccess(false);
-      setAmount("");
-      onOpenChange(false);
-    }, 2000);
+    setIsLoading(true);
+    try {
+      const res = await requestCreatorWithdrawal({
+        amount: numericAmount,
+        bankName: selectedBank.name,
+        accountNumber: accountNumber.trim(),
+        accountHolderName: accountHolderName.trim(),
+      });
+      setSuccess(true);
+      if (onSuccess) {
+        onSuccess(numericAmount, selectedBank.name, res.fee);
+      }
+      toast.success("Penarikan dana berhasil dicatat!", {
+        description: `Dana bersih Rp${res.netAmount.toLocaleString("id-ID")} (setelah biaya kliring Rp${res.fee.toLocaleString("id-ID")}) dicairkan ke ${selectedBank.name} maks. 1×24 jam.`,
+      });
+      setTimeout(() => {
+        setSuccess(false);
+        setAmount("");
+        onOpenChange(false);
+      }, 1500);
+    } catch (err) {
+      toast.error(err instanceof Error ? err.message : "Gagal memproses penarikan dana.");
+    } finally {
+      setIsLoading(false);
+    }
   };
 
   return (
@@ -132,15 +152,29 @@ export function WithdrawModal({ open, onOpenChange, onSuccess, currentBalance = 
             </div>
           </div>
 
-          {/* Account Number */}
-          <div className="flex flex-col gap-2">
-            <label className="text-xs font-bold text-muted-foreground uppercase tracking-wider">
-              Nomor Rekening
-            </label>
-            <div className="flex items-center gap-3 bg-[#1A1C20] border border-white/10 rounded-xl px-4 h-12">
-              <CreditCard className="size-4 text-muted-foreground" />
-              <span className="text-sm font-mono text-white/70">1234 5678 9012 3456</span>
-              <span className="ml-auto text-xs text-[#D4AF37] font-bold">Verified</span>
+          {/* Account Number & Holder */}
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+            <div className="flex flex-col gap-1.5">
+              <label className="text-xs font-bold text-muted-foreground uppercase tracking-wider">
+                Nomor Rekening
+              </label>
+              <Input
+                value={accountNumber}
+                onChange={(e) => setAccountNumber(e.target.value)}
+                placeholder="1234567890"
+                className="bg-[#1A1C20] border-white/10 text-white font-mono text-sm h-11 rounded-xl"
+              />
+            </div>
+            <div className="flex flex-col gap-1.5">
+              <label className="text-xs font-bold text-muted-foreground uppercase tracking-wider">
+                Atas Nama
+              </label>
+              <Input
+                value={accountHolderName}
+                onChange={(e) => setAccountHolderName(e.target.value)}
+                placeholder="Nama Pemilik Rekening"
+                className="bg-[#1A1C20] border-white/10 text-white text-sm h-11 rounded-xl"
+              />
             </div>
           </div>
 
@@ -160,16 +194,29 @@ export function WithdrawModal({ open, onOpenChange, onSuccess, currentBalance = 
               />
             </div>
             <div className="flex gap-2">
-              {[500000, 1000000, 2500000, 5000000].map((v) => (
+              {[50000, 150000, 500000, 1000000].map((v) => (
                 <button
                   key={v}
-                  onClick={() => setAmount(v.toLocaleString("id-ID"))}
+                  type="button"
+                  onClick={() => setAmount(Math.min(v, BALANCE || v).toLocaleString("id-ID"))}
                   className="flex-1 text-[10px] font-bold bg-white/5 hover:bg-white/10 text-muted-foreground hover:text-white border border-white/5 rounded-lg py-1.5 transition-colors"
                 >
                   {v >= 1000000 ? `${v / 1000000}Jt` : `${v / 1000}K`}
                 </button>
               ))}
             </div>
+            {numericAmount >= 50000 && (
+              <div className="rounded-xl bg-white/[0.03] border border-white/10 p-3 text-xs space-y-1.5 mt-1">
+                <div className="flex justify-between text-white/60">
+                  <span>Biaya Kliring Escrow (2%, maks. Rp10rb)</span>
+                  <span className="font-mono text-white/80">- Rp{withdrawalFee.toLocaleString("id-ID")}</span>
+                </div>
+                <div className="flex justify-between font-bold text-white pt-1 border-t border-white/5">
+                  <span>Dana Bersih Diterima</span>
+                  <span className="text-[#D4AF37] font-mono">Rp{netReceived.toLocaleString("id-ID")}</span>
+                </div>
+              </div>
+            )}
           </div>
 
           {/* Submit Button */}

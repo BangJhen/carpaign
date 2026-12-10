@@ -1,7 +1,7 @@
 "use server";
 
 import { db } from "@/db/db";
-import { creatorProfiles } from "@/db/schema";
+import { creatorProfiles, type CreatorBioLayout } from "@/db/schema";
 import { user } from "@/db/auth-schema";
 import { auth } from "@/lib/auth";
 import { headers } from "next/headers";
@@ -23,6 +23,7 @@ export type UpdateCreatorProfileInput = {
   avatarImage?: string;
   coverImage?: string;
   referralCode?: string;
+  bioLayout?: CreatorBioLayout;
 };
 
 /** Generate a URL-safe referral code like "rian-pratama-a3f7" */

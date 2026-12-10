@@ -6,6 +6,15 @@ import { useRouter } from "next/navigation";
 import { Card, CardContent } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
+import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogHeader,
+  DialogTitle,
+} from "@/components/ui/dialog";
+import { submitCampaignContent } from "@/app/actions/submissions";
 import {
   ArrowLeft,
   ArrowRight,
@@ -48,6 +57,7 @@ const stepSlide: Variants = {
 
 interface JobDetailViewProps {
   campaign: Campaign;
+  creatorReferralCode?: string | null;
 }
 
 const STEPS = [
@@ -57,21 +67,62 @@ const STEPS = [
   { id: 4, label: "Kriteria & Daftar", icon: ShieldCheck },
 ];
 
-export function JobDetailView({ campaign }: JobDetailViewProps) {
+export function JobDetailView({ campaign, creatorReferralCode }: JobDetailViewProps) {
   const router = useRouter();
   const [currentStep, setCurrentStep] = useState(1);
   const [termsAgreed, setTermsAgreed] = useState(false);
   const [applying, setApplying] = useState(false);
   const [applied, setApplied] = useState(false);
+  const [submitModalOpen, setSubmitModalOpen] = useState(false);
+  const [platform, setPlatform] = useState<"TikTok" | "Instagram Reels" | "YouTube Shorts">("TikTok");
+  const [videoUrl, setVideoUrl] = useState("");
+  const [reportedViews, setReportedViews] = useState("");
+  const [caption, setCaption] = useState("");
+  const [notes, setNotes] = useState("");
+
+  const resolvedRefCode =
+    creatorReferralCode ||
+    (typeof window !== "undefined" ? sessionStorage.getItem("carpaign_creator_slug") : null);
+
+  const trackingUrl =
+    typeof window !== "undefined"
+      ? `${window.location.origin}/go/${campaign.id}${resolvedRefCode ? `?c=${resolvedRefCode}` : ""}`
+      : `/go/${campaign.id}${resolvedRefCode ? `?c=${resolvedRefCode}` : ""}`;
 
   const handleApply = async () => {
+    setSubmitModalOpen(true);
+  };
+
+  const handleConfirmSubmit = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!videoUrl.trim()) {
+      toast.error("Tautan video wajib diisi.");
+      return;
+    }
     setApplying(true);
-    await new Promise((r) => setTimeout(r, 1500));
-    setApplying(false);
-    setApplied(true);
-    toast.success("Pengajuan terkirim!", {
-      description: `${campaign.brand} akan memverifikasi aplikasi Anda dalam 1x24 jam.`,
-    });
+    try {
+      await submitCampaignContent({
+        campaignId: String(campaign.id),
+        platform,
+        videoUrl: videoUrl.trim(),
+        reportedViews: Number(reportedViews.replace(/\D/g, "")) || 0,
+        caption: caption.trim() || undefined,
+        notes: notes.trim() || undefined,
+      });
+      setApplied(true);
+      setSubmitModalOpen(false);
+      setVideoUrl("");
+      setReportedViews("");
+      setCaption("");
+      setNotes("");
+      toast.success("Konten berhasil dikirim ke dealer!", {
+        description: `${campaign.brand} akan meninjau konten Anda (proteksi auto-approve 3×24 jam).`,
+      });
+    } catch (err) {
+      toast.error(err instanceof Error ? err.message : "Gagal mengirim konten kampanye.");
+    } finally {
+      setApplying(false);
+    }
   };
 
   const handleShare = () => {
@@ -619,6 +670,137 @@ export function JobDetailView({ campaign }: JobDetailViewProps) {
           </div>
         </motion.div>
       </div>
+
+      {/* MODAL SUBMIT KONTEN & SALIN TAUTAN PELACAKAN WA */}
+      <Dialog open={submitModalOpen} onOpenChange={(open) => !applying && setSubmitModalOpen(open)}>
+        <DialogContent className="sm:max-w-[520px] w-full bg-[#111316] border border-white/10 text-white p-6 rounded-2xl shadow-2xl">
+          <div className="absolute top-0 left-0 right-0 h-[2px] bg-gradient-to-r from-transparent via-[#D4AF37] to-transparent" />
+          <DialogHeader className="space-y-1.5 text-left">
+            <DialogTitle className="text-lg font-bold text-white tracking-tight">
+              Submit Konten Kampanye
+            </DialogTitle>
+            <DialogDescription className="text-xs text-white/55">
+              Kirimkan tautan video Anda untuk <span className="text-white font-semibold">{campaign.vehicle}</span>. Honor otomatis masuk dompet setelah disetujui dealer (atau auto-approve 3×24 jam).
+            </DialogDescription>
+          </DialogHeader>
+
+          <form onSubmit={handleConfirmSubmit} className="space-y-4 mt-2">
+            {/* Unique Tracking Link Box */}
+            <div className="p-3.5 rounded-xl bg-primary/5 border border-primary/20 space-y-2">
+              <div className="flex items-center justify-between">
+                <span className="text-[11px] font-bold uppercase tracking-wider text-primary">
+                  Tautan Pelacakan WhatsApp Anda
+                </span>
+                <button
+                  type="button"
+                  onClick={() => handleCopy(trackingUrl, "Tautan WhatsApp unik")}
+                  className="text-[11px] font-semibold text-white hover:text-primary flex items-center gap-1 transition-colors"
+                >
+                  <Copy className="size-3" /> Salin Link
+                </button>
+              </div>
+              <p className="text-[11px] font-mono text-white/75 break-all bg-black/30 rounded-lg px-2.5 py-1.5 border border-white/5">
+                {trackingUrl}
+              </p>
+              <p className="text-[10px] text-white/45">
+                Tempelkan link ini di bio / komentar tersemat video agar prospek WhatsApp tercatat atas nama Anda di Mini CRM dealer.
+              </p>
+            </div>
+
+            {/* Platform Selector */}
+            <div className="space-y-1.5">
+              <label className="text-xs font-semibold text-white/75">Platform Publikasi</label>
+              <div className="grid grid-cols-3 gap-2">
+                {(["TikTok", "Instagram Reels", "YouTube Shorts"] as const).map((p) => (
+                  <button
+                    key={p}
+                    type="button"
+                    onClick={() => setPlatform(p)}
+                    className={`py-2 px-2.5 rounded-xl text-xs font-semibold border transition-all ${
+                      platform === p
+                        ? "bg-primary/15 border-primary/50 text-primary"
+                        : "bg-white/[0.02] border-white/10 text-white/60 hover:border-white/25"
+                    }`}
+                  >
+                    {p}
+                  </button>
+                ))}
+              </div>
+            </div>
+
+            {/* Video URL */}
+            <div className="space-y-1.5">
+              <label className="text-xs font-semibold text-white/75">Tautan Video (TikTok / Reels / Shorts)</label>
+              <Input
+                type="url"
+                required
+                placeholder="https://www.tiktok.com/@username/video/..."
+                value={videoUrl}
+                onChange={(e) => setVideoUrl(e.target.value)}
+                className="bg-[#1A1C20] border-white/10 text-white text-xs h-10 rounded-xl"
+              />
+            </div>
+
+            {/* Reported Views */}
+            <div className="space-y-1.5">
+              <label className="text-xs font-semibold text-white/75">Jumlah Views Saat Ini (Untuk Review Dealer)</label>
+              <Input
+                type="number"
+                min={0}
+                placeholder="Contoh: 12500"
+                value={reportedViews}
+                onChange={(e) => setReportedViews(e.target.value)}
+                className="bg-[#1A1C20] border-white/10 text-white text-xs h-10 rounded-xl"
+              />
+            </div>
+
+            {/* Caption */}
+            <div className="space-y-1.5">
+              <label className="text-xs font-semibold text-white/75">Ringkasan Caption / Hook (Opsional)</label>
+              <Input
+                type="text"
+                placeholder="Contoh: Review kondisi mesin, interior & simulasi cicilan DP ringan..."
+                value={caption}
+                onChange={(e) => setCaption(e.target.value)}
+                className="bg-[#1A1C20] border-white/10 text-white text-xs h-10 rounded-xl"
+              />
+            </div>
+
+            {/* Notes */}
+            <div className="space-y-1.5">
+              <label className="text-xs font-semibold text-white/75">Catatan untuk Dealer (Opsional)</label>
+              <Input
+                type="text"
+                placeholder="Contoh: Link WhatsApp sudah disematkan di komentar teratas"
+                value={notes}
+                onChange={(e) => setNotes(e.target.value)}
+                className="bg-[#1A1C20] border-white/10 text-white text-xs h-10 rounded-xl"
+              />
+            </div>
+
+            <div className="flex items-center justify-end gap-2 pt-2 border-t border-white/[0.06]">
+              <Button
+                type="button"
+                variant="outline"
+                size="sm"
+                disabled={applying}
+                onClick={() => setSubmitModalOpen(false)}
+                className="border-white/10 text-white hover:bg-white/5 text-xs h-9 rounded-xl"
+              >
+                Batal
+              </Button>
+              <Button
+                type="submit"
+                size="sm"
+                disabled={applying}
+                className="bg-primary text-black hover:bg-primary/90 font-bold text-xs h-9 px-5 rounded-xl"
+              >
+                {applying ? <><Loader2 className="size-3.5 mr-2 animate-spin" /> Mengirim...</> : "Kirim ke Review Dealer"}
+              </Button>
+            </div>
+          </form>
+        </DialogContent>
+      </Dialog>
     </div>
   );
 }

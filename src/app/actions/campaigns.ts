@@ -4,7 +4,7 @@ import { db } from "@/db/db";
 import { campaigns, campaignPayments, demoCampaignReserves, demoEscrowAccounts, demoEscrowEntries } from "@/db/schema";
 import { auth } from "@/lib/auth";
 import { headers } from "next/headers";
-import { revalidatePath } from "next/cache";
+import { revalidatePath, revalidateTag } from "next/cache";
 import { eq, and } from "drizzle-orm";
 import type { CampaignType, CampaignStatus } from "@/db/schema";
 import { campaignTotalWithFee, isDemoFinanceEnabled } from "@/lib/demo-finance";
@@ -77,8 +77,8 @@ export async function createCampaign(input: CreateCampaignInput) {
     throw new Error("Judul campaign minimal 3 karakter.");
   }
 
-  if (input.budget < 1000000) {
-    throw new Error("Budget campaign minimal Rp 1.000.000");
+  if (input.budget < 100000) {
+    throw new Error("Budget campaign minimal Rp 100.000");
   }
 
   if (input.type === "Clipping") {
@@ -167,6 +167,7 @@ export async function payCampaign(campaignId: string, paymentMethod: string = "d
   revalidatePath("/dealer/dashboard");
   revalidatePath("/campaigns");
   revalidatePath("/dealer/billing");
+  revalidateTag("campaigns", "max");
   return { success: true };
 }
 

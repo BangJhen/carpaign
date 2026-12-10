@@ -1,9 +1,9 @@
 "use server";
 
 import { db } from "@/db/db";
-import { creatorProfiles } from "@/db/schema";
+import { campaigns as campaignsTable, creatorProfiles, dealerProfiles, type CreatorBioLayout } from "@/db/schema";
 import { user } from "@/db/auth-schema";
-import { eq, or } from "drizzle-orm";
+import { desc, eq, or } from "drizzle-orm";
 
 export type PublicPromotedCampaign = {
   id: string | number;
@@ -35,6 +35,7 @@ export type PublicCreatorProfile = {
   avatarImage: string | null;
   coverImage: string | null;
   referralCode: string | null;
+  bioLayout?: CreatorBioLayout | null;
   tier: number | null;
   joinedAt: Date;
   promotedCampaigns?: PublicPromotedCampaign[];
@@ -198,6 +199,7 @@ export async function getPublicCreatorByRef(
       coverImage: creatorProfiles.coverImage,
       userCoverFallback: user.coverImage,
       referralCode: creatorProfiles.referralCode,
+      bioLayout: creatorProfiles.bioLayout,
       tier: user.tier,
       joinedAt: user.createdAt,
     })
@@ -233,6 +235,7 @@ export async function getPublicCreatorByRef(
         coverImage: creatorProfiles.coverImage,
         userCoverFallback: user.coverImage,
         referralCode: creatorProfiles.referralCode,
+        bioLayout: creatorProfiles.bioLayout,
         tier: user.tier,
         joinedAt: user.createdAt,
       })
@@ -249,10 +252,66 @@ export async function getPublicCreatorByRef(
 
   const row = rows[0];
 
+  let dbPromoted: PublicPromotedCampaign[] = [];
+  try {
+    const activeRows = await db
+      .select({
+        id: campaignsTable.id,
+        title: campaignsTable.title,
+        type: campaignsTable.type,
+        budget: campaignsTable.budget,
+        thumbnail: campaignsTable.thumbnail,
+        details: campaignsTable.details,
+        deadline: campaignsTable.deadline,
+        dealerName: dealerProfiles.dealerName,
+        dealerAddress: dealerProfiles.address,
+        dealerPhone: dealerProfiles.phone,
+        userDealerName: user.name,
+      })
+      .from(campaignsTable)
+      .leftJoin(dealerProfiles, eq(campaignsTable.dealerId, dealerProfiles.userId))
+      .leftJoin(user, eq(campaignsTable.dealerId, user.id))
+      .where(eq(campaignsTable.status, "active"))
+      .orderBy(desc(campaignsTable.createdAt))
+      .limit(12);
+
+    dbPromoted = activeRows.map((c) => {
+      const details = (c.details ?? {}) as Record<string, any>;
+      const typeLabel =
+        c.type === "Clipping" ? "Clip & Publish" : c.type === "Videographer/Edit" ? "Shoot & Edit" : "UGC & Review";
+      return {
+        id: c.id,
+        title: c.title,
+        brand: c.dealerName || c.userDealerName || "Showroom Mitra CARPAIGN",
+        vehicle: String(details.vehicleName || details.vehicle || c.title),
+        type: typeLabel,
+        image:
+          c.thumbnail ||
+          "https://images.unsplash.com/photo-1541899481282-d53bffe3c35d?auto=format&fit=crop&q=80&w=1200",
+        promoHighlight: String(details.promo || details.promoHighlight || "Promo Spesial Dealer Resmi"),
+        description: String(details.brief || details.description || c.title),
+        location: c.dealerAddress || String(details.location || "Bandung Raya"),
+        deadline: new Date(c.deadline).toLocaleDateString("id-ID", { day: "numeric", month: "short", year: "numeric" }),
+        reward: `Rp${c.budget.toLocaleString("id-ID")}`,
+        tags: [typeLabel, "Unit Terverifikasi"],
+        brief: String(details.brief || "Konsultasi unit & simulasi kredit langsung via WhatsApp dealer."),
+        specs: Array.isArray(details.specs)
+          ? details.specs
+          : [
+              { label: "Kategori", value: typeLabel },
+              { label: "Lokasi Showroom", value: c.dealerAddress || "Bandung Raya" },
+            ],
+        dealerPhone: c.dealerPhone || undefined,
+      };
+    });
+  } catch (err) {
+    console.error("Failed to load active campaigns for public creator:", err);
+  }
+
   return {
     fullName: row.fullName || row.userNameFallback || "Kreator Otomotif",
     username: row.username || normalizedRef,
-    city: row.city || "Jakarta Selatan, Indonesia",
+    city: row.city || "Bandung Raya, Indonesia",
     bio: row.bio || "Kreator otomotif yang menyajikan ulasan kendaraan terbaru dan penawaran promo dealer resmi.",
     phone: row.phone,
     tiktokUsername: row.tiktokUsername || "kreator.otomotif",
@@ -261,9 +320,16 @@ export async function getPublicCreatorByRef(
     avatarImage: row.avatarImage || row.userImageFallback || null,
     coverImage: row.coverImage || row.userCoverFallback || null,
     referralCode: row.referralCode || normalizedRef,
+    bioLayout: row.bioLayout || {
+      layout: "bento",
+      theme: "gold",
+      headline: "Pilih unit mobil di bawah untuk info promo & test drive via WhatsApp",
+      showLocation: true,
+      showSocials: true,
+    },
     tier: row.tier || 1,
     joinedAt: row.joinedAt || new Date(),
-    promotedCampaigns: DEFAULT_PROMOTED_CAMPAIGNS,
+    promotedCampaigns: dbPromoted,
   };
 }
 
@@ -273,11 +339,66 @@ export async function getPublicCampaignDetail(
   ref?: string
 ): Promise<{ campaign: PublicPromotedCampaign; creator: PublicCreatorProfile | null } | null> {
   const idStr = String(campaignId);
-  const found = DEFAULT_PROMOTED_CAMPAIGNS.find((c) => String(c.id) === idStr);
-
   let creator: PublicCreatorProfile | null = null;
   if (ref) {
     creator = await getPublicCreatorByRef(ref);
+  }
+
+  let found = creator?.promotedCampaigns?.find((c) => String(c.id) === idStr);
+  if (!found) {
+    try {
+      const [c] = await db
+        .select({
+          id: campaignsTable.id,
+          title: campaignsTable.title,
+          type: campaignsTable.type,
+          budget: campaignsTable.budget,
+          thumbnail: campaignsTable.thumbnail,
+          details: campaignsTable.details,
+          deadline: campaignsTable.deadline,
+          dealerName: dealerProfiles.dealerName,
+          dealerAddress: dealerProfiles.address,
+          dealerPhone: dealerProfiles.phone,
+          userDealerName: user.name,
+        })
+        .from(campaignsTable)
+        .leftJoin(dealerProfiles, eq(campaignsTable.dealerId, dealerProfiles.userId))
+        .leftJoin(user, eq(campaignsTable.dealerId, user.id))
+        .where(eq(campaignsTable.id, idStr))
+        .limit(1);
+
+      if (c) {
+        const details = (c.details ?? {}) as Record<string, any>;
+        const typeLabel =
+          c.type === "Clipping" ? "Clip & Publish" : c.type === "Videographer/Edit" ? "Shoot & Edit" : "UGC & Review";
+        found = {
+          id: c.id,
+          title: c.title,
+          brand: c.dealerName || c.userDealerName || "Showroom Mitra CARPAIGN",
+          vehicle: String(details.vehicleName || details.vehicle || c.title),
+          type: typeLabel,
+          image:
+            c.thumbnail ||
+            "https://images.unsplash.com/photo-1541899481282-d53bffe3c35d?auto=format&fit=crop&q=80&w=1200",
+          promoHighlight: String(details.promo || details.promoHighlight || "Promo Spesial Dealer Resmi"),
+          description: String(details.brief || details.description || c.title),
+          location: c.dealerAddress || String(details.location || "Bandung Raya"),
+          deadline: new Date(c.deadline).toLocaleDateString("id-ID", { day: "numeric", month: "short", year: "numeric" }),
+          reward: `Rp${c.budget.toLocaleString("id-ID")}`,
+          tags: [typeLabel, "Unit Terverifikasi"],
+          brief: String(details.brief || "Konsultasi unit & simulasi kredit langsung via WhatsApp dealer."),
+          specs: Array.isArray(details.specs)
+            ? details.specs
+            : [
+                { label: "Kategori", value: typeLabel },
+                { label: "Lokasi Showroom", value: c.dealerAddress || "Bandung Raya" },
+              ],
+          dealerPhone: c.dealerPhone || undefined,
+        };
+      }
+    } catch (err) {
+      console.error("Failed to fetch public campaign detail:", err);
+    }
   }
 
   if (!found) return null;

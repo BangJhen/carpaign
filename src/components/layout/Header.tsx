@@ -34,12 +34,20 @@ export function Header({ title }: HeaderProps) {
   const displayTitle = title || ROUTE_TITLES[pathname] || "Kreator Portal";
 
   useEffect(() => {
+    const cached = typeof window !== "undefined" ? sessionStorage.getItem("carpaign_creator_slug") : null;
+    if (cached) {
+      setCreatorSlug(cached);
+      return;
+    }
     getMyReferralCode()
       .then((code) => {
-        if (code) setCreatorSlug(code);
+        if (code) {
+          setCreatorSlug(code);
+          sessionStorage.setItem("carpaign_creator_slug", code);
+        }
       })
       .catch(() => {});
-  }, [pathname]);
+  }, []);
 
   const handleCopyLink = () => {
     const fullUrl =

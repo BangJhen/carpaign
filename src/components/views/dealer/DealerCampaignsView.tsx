@@ -39,7 +39,7 @@ import {
   DialogDescription,
 } from "@/components/ui/dialog";
 import { cancelCampaign, payCampaign } from "@/app/actions/campaigns";
-import { startMidtransPayment } from "@/app/actions/midtransPayment";
+import { startMidtransPayment, simulateMidtransFallbackPayment } from "@/app/actions/midtransPayment";
 import { formatCampaignType } from "@/lib/utils";
 import { toast } from "sonner";
 
@@ -126,6 +126,7 @@ export function DealerCampaignsView({ campaigns, demoEnabled, midtransEnabled }:
   const [selectedDetail, setSelectedDetail] = useState<Campaign | null>(null);
   const [selectedCancel, setSelectedCancel] = useState<Campaign | null>(null);
   const [selectedPayment, setSelectedPayment] = useState<Campaign | null>(null);
+  const [paymentChannel, setPaymentChannel] = useState<"qris" | "bca_va" | "mandiri_va">("qris");
   const [cancelling, setCancelling] = useState(false);
   const [paying, setPaying] = useState(false);
 
@@ -206,6 +207,30 @@ export function DealerCampaignsView({ campaigns, demoEnabled, midtransEnabled }:
       window.location.assign(result.redirectUrl);
     } catch (err) {
       toast.error(err instanceof Error ? err.message : "Gagal membuka pembayaran Midtrans.");
+      setPaying(false);
+    }
+  };
+
+  const handleMidtransFallbackPayment = async () => {
+    if (!selectedPayment) return;
+    setPaying(true);
+    try {
+      const result = await simulateMidtransFallbackPayment(selectedPayment.id, paymentChannel);
+      if (result?.success) {
+        setCampaignList((prev) =>
+          prev.map((c) =>
+            c.id === selectedPayment.id ? { ...c, status: "active" } : c
+          )
+        );
+        if (selectedDetail?.id === selectedPayment.id) {
+          setSelectedDetail((prev) => (prev ? { ...prev, status: "active" } : null));
+        }
+        toast.success(`Settlement Midtrans berhasil (${result.orderId}). Kampanye kini aktif!`);
+        setSelectedPayment(null);
+      }
+    } catch (err) {
+      toast.error(err instanceof Error ? err.message : "Gagal memproses simulasi pembayaran Midtrans.");
+    } finally {
       setPaying(false);
     }
   };
@@ -734,26 +759,32 @@ export function DealerCampaignsView({ campaigns, demoEnabled, midtransEnabled }:
 
             const rawBudget = selectedPayment.rawBudget || parseMoney(selectedPayment.budget);
             const platformFee = Math.round(rawBudget * 0.1);
-            const totalAmount = rawBudget + platformFee;
+            const gatewayFee = Math.round(rawBudget * 0.0128);
+            const totalAmount = rawBudget + platformFee + gatewayFee;
 
             return (
               <div className="space-y-5">
                 <DialogHeader className="space-y-2 text-left">
-                  <div className="size-11 rounded-2xl bg-primary/10 border border-primary/20 flex items-center justify-center text-primary">
-                    <CreditCard className="size-5" />
+                  <div className="flex items-center justify-between">
+                    <div className="size-11 rounded-2xl bg-primary/10 border border-primary/20 flex items-center justify-center text-primary">
+                      <CreditCard className="size-5" />
+                    </div>
+                    <span className="text-[10px] font-bold uppercase tracking-wider px-2.5 py-1 rounded-full bg-primary/10 border border-primary/25 text-primary">
+                      {midtransEnabled ? "Midtrans Snap" : "Midtrans Sandbox (Simulasi)"}
+                    </span>
                   </div>
                   <DialogTitle className="text-xl font-bold text-white tracking-tight">
-                    Pembayaran Kampanye
+                    Pembayaran Escrow Kampanye
                   </DialogTitle>
                   <DialogDescription className="text-xs text-white/50 leading-relaxed">
-                    Selesaikan pembayaran kampanye <span className="text-white font-semibold">&ldquo;{selectedPayment.title}&rdquo;</span>. Kampanye aktif setelah Midtrans mengonfirmasi pembayaran.
+                    Dana kampanye <span className="text-white font-semibold">&ldquo;{selectedPayment.title}&rdquo;</span> akan dikunci di escrow dan kampanye langsung tampil di sisi kreator setelah settlement.
                   </DialogDescription>
                 </DialogHeader>
 
                 {/* Rincian Biaya */}
                 <div className="p-4 rounded-xl bg-[#1a1c20] border border-white/5 space-y-2.5 text-xs">
                   <div className="flex items-center justify-between text-white/60">
-                    <span>Alokasi Budget Kampanye</span>
+                    <span>Alokasi Budget Konten Kreator</span>
                     <span className="font-semibold text-white tabular-nums">
                       Rp {rawBudget.toLocaleString("id-ID")}
                     </span>
@@ -769,23 +800,62 @@ export function DealerCampaignsView({ campaigns, demoEnabled, midtransEnabled }:
                       Rp {platformFee.toLocaleString("id-ID")}
                     </span>
                   </div>
-                  <div className="pt-2 border-t border-white/[0.06] flex items-center justify-between text-[13px] font-bold">
-                    <span className="text-white">Total pembayaran</span>
+                  <div className="flex items-center justify-between text-white/60">
+                    <div className="flex items-center gap-1.5">
+                      <span>Biaya Payment Gateway (Midtrans)</span>
+                      <span className="text-[10px] font-semibold text-white/70 bg-white/5 border border-white/10 px-1.5 py-0.2 rounded">
+                        1,28%
+                      </span>
+                    </div>
+                    <span className="font-semibold text-white/80 tabular-nums">
+                      Rp {gatewayFee.toLocaleString("id-ID")}
+                    </span>
+                  </div>
+                  <div className="pt-2.5 border-t border-white/[0.06] flex items-center justify-between text-[13px] font-bold">
+                    <span className="text-white">Total Pembayaran</span>
                     <span className="text-primary text-base tabular-nums font-bold">
                       Rp {totalAmount.toLocaleString("id-ID")}
                     </span>
                   </div>
                 </div>
 
+                {/* Pilih Kanal Pembayaran Midtrans Fallback */}
+                {!midtransEnabled && (
+                  <div className="space-y-2">
+                    <p className="text-[11px] font-semibold uppercase tracking-wider text-white/45">
+                      Pilih Metode Pembayaran (Midtrans)
+                    </p>
+                    <div className="grid grid-cols-3 gap-2">
+                      {[
+                        { id: "qris" as const, label: "QRIS", desc: "Instan" },
+                        { id: "bca_va" as const, label: "BCA VA", desc: "Virtual Account" },
+                        { id: "mandiri_va" as const, label: "Mandiri VA", desc: "Virtual Account" },
+                      ].map((ch) => (
+                        <button
+                          key={ch.id}
+                          type="button"
+                          onClick={() => setPaymentChannel(ch.id)}
+                          className={`p-3 rounded-xl border text-left transition-all ${
+                            paymentChannel === ch.id
+                              ? "bg-primary/15 border-primary/50 text-white shadow-[0_0_15px_rgba(212,175,55,0.12)]"
+                              : "bg-white/[0.02] border-white/10 text-white/60 hover:border-white/25"
+                          }`}
+                        >
+                          <p className="text-xs font-bold">{ch.label}</p>
+                          <p className="text-[10px] text-white/45 mt-0.5">{ch.desc}</p>
+                        </button>
+                      ))}
+                    </div>
+                    <p className="text-[11px] text-white/40 leading-relaxed pt-1">
+                      Mode prototipe: pembayaran disimulasikan langsung berstatus <span className="text-emerald-400 font-medium">Settlement</span> untuk menguji alur dealer → kreator secara end-to-end.
+                    </p>
+                  </div>
+                )}
+
                 {midtransEnabled && <div className="rounded-xl border border-white/10 bg-white/[0.02] p-3 text-xs text-white/60">
-                  <p className="font-semibold text-white">Bayar melalui Midtrans</p>
-                  <p className="mt-2">Anda akan diarahkan ke halaman pembayaran Midtrans. Pembayaran yang masuk dicatat untuk kampanye ini; pencairan kreator masih memerlukan alur terpisah.</p>
+                  <p className="font-semibold text-white">Bayar melalui Midtrans Snap</p>
+                  <p className="mt-1.5">Anda akan diarahkan ke halaman pembayaran Midtrans berizin BI. Kampanye aktif otomatis setelah settlement.</p>
                 </div>}
-                {demoEnabled && <div className="rounded-xl border border-white/10 bg-white/[0.02] p-3 text-xs text-white/60">
-                  <p className="flex items-center gap-2 font-semibold text-white"><Wallet className="size-4" /> Simulasi untuk pengujian</p>
-                  <p className="mt-2">Kredit uji dari buku besar tidak melibatkan uang sungguhan.</p>
-                </div>}
-                {!demoEnabled && !midtransEnabled && <p className="text-xs text-amber-300">Pembayaran belum dikonfigurasi. Kampanye tetap berstatus draf.</p>}
 
                 {/* Action Footer */}
                 <div className="flex items-center justify-end gap-2.5 pt-3 border-t border-white/[0.06]">
@@ -800,12 +870,19 @@ export function DealerCampaignsView({ campaigns, demoEnabled, midtransEnabled }:
                   </Button>
                   {demoEnabled && <Button size="sm" variant="outline" disabled={paying} onClick={handlePayCampaign}
                     className="border-white/10 text-white hover:bg-white/5 text-xs h-9 rounded-xl">
-                    Gunakan Kredit Uji
+                    Kredit Uji
                   </Button>}
-                  {midtransEnabled && <Button size="sm" disabled={paying} onClick={handleMidtransPayment}
-                    className="bg-primary text-black hover:bg-primary/90 font-bold text-xs h-9 px-5 rounded-xl">
-                    {paying ? <><Loader2 className="size-3.5 mr-2 animate-spin" /> Memproses...</> : "Bayar melalui Midtrans"}
-                  </Button>}
+                  {midtransEnabled ? (
+                    <Button size="sm" disabled={paying} onClick={handleMidtransPayment}
+                      className="bg-primary text-black hover:bg-primary/90 font-bold text-xs h-9 px-5 rounded-xl">
+                      {paying ? <><Loader2 className="size-3.5 mr-2 animate-spin" /> Memproses...</> : "Bayar via Midtrans"}
+                    </Button>
+                  ) : (
+                    <Button size="sm" disabled={paying} onClick={handleMidtransFallbackPayment}
+                      className="bg-primary text-black hover:bg-primary/90 font-bold text-xs h-9 px-5 rounded-xl">
+                      {paying ? <><Loader2 className="size-3.5 mr-2 animate-spin" /> Memproses Settlement...</> : "Bayar via Midtrans (Simulasi)"}
+                    </Button>
+                  )}
                 </div>
               </div>
             );

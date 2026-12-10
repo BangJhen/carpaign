@@ -102,6 +102,14 @@ export const dealerProfilesRelations = relations(dealerProfiles, ({ one }) => ({
   }),
 }));
 
+export type CreatorBioLayout = {
+  layout: "list" | "bento" | "featured";
+  theme: "gold" | "emerald" | "crimson" | "silver";
+  headline?: string;
+  showLocation?: boolean;
+  showSocials?: boolean;
+};
+
 export const creatorProfiles = pgTable("creator_profiles", {
   id: text("id")
     .primaryKey()
@@ -124,6 +132,7 @@ export const creatorProfiles = pgTable("creator_profiles", {
   avatarImage: text("avatar_image"),
   coverImage: text("cover_image"),
   referralCode: text("referral_code").unique(),
+  bioLayout: jsonb("bio_layout").$type<CreatorBioLayout>(),
   createdAt: timestamp("created_at").defaultNow().notNull(),
   updatedAt: timestamp("updated_at")
     .defaultNow()
@@ -188,4 +197,56 @@ export const leadClicks = pgTable("lead_clicks", {
   createdAt: timestamp("created_at").defaultNow().notNull(),
   updatedAt: timestamp("updated_at").defaultNow().notNull(),
 }, (table) => [index("lead_clicks_dealer_created_idx").on(table.dealerId, table.createdAt)]);
+
+export type SubmissionStatus = "pending" | "approved" | "revision" | "rejected";
+export type SubmissionPlatform = "TikTok" | "Instagram Reels" | "YouTube Shorts";
+
+export const campaignSubmissions = pgTable("campaign_submissions", {
+  id: text("id").primaryKey().$defaultFn(() => crypto.randomUUID()),
+  campaignId: text("campaign_id").notNull().references(() => campaigns.id, { onDelete: "cascade" }),
+  dealerId: text("dealer_id").notNull().references(() => user.id, { onDelete: "cascade" }),
+  creatorId: text("creator_id").notNull().references(() => user.id, { onDelete: "cascade" }),
+  platform: text("platform").$type<SubmissionPlatform>().notNull().default("TikTok"),
+  videoUrl: text("video_url").notNull(),
+  caption: text("caption"),
+  notes: text("notes"),
+  reportedViews: integer("reported_views").default(0).notNull(),
+  compensation: integer("compensation").notNull(),
+  status: text("status").$type<SubmissionStatus>().notNull().default("pending"),
+  dealerFeedback: text("dealer_feedback"),
+  autoApproveAt: timestamp("auto_approve_at").notNull(),
+  reviewedAt: timestamp("reviewed_at"),
+  createdAt: timestamp("created_at").defaultNow().notNull(),
+  updatedAt: timestamp("updated_at").defaultNow().$onUpdate(() => new Date()).notNull(),
+}, (table) => [
+  index("campaign_submissions_dealer_status_idx").on(table.dealerId, table.status),
+  index("campaign_submissions_creator_created_idx").on(table.creatorId, table.createdAt),
+]);
+
+export const creatorWallets = pgTable("creator_wallets", {
+  creatorId: text("creator_id").primaryKey().references(() => user.id, { onDelete: "cascade" }),
+  available: integer("available").default(0).notNull(),
+  totalEarned: integer("total_earned").default(0).notNull(),
+  updatedAt: timestamp("updated_at").defaultNow().$onUpdate(() => new Date()).notNull(),
+});
+
+export const creatorTransactions = pgTable("creator_transactions", {
+  id: text("id").primaryKey().$defaultFn(() => crypto.randomUUID()),
+  creatorId: text("creator_id").notNull().references(() => user.id, { onDelete: "cascade" }),
+  submissionId: text("submission_id").references(() => campaignSubmissions.id, { onDelete: "set null" }),
+  campaignId: text("campaign_id").references(() => campaigns.id, { onDelete: "set null" }),
+  kind: text("kind").$type<"earning" | "withdrawal">().notNull(),
+  title: text("title").notNull(),
+  subtitle: text("subtitle"),
+  amount: integer("amount").notNull(),
+  fee: integer("fee").default(0).notNull(),
+  netAmount: integer("net_amount").notNull(),
+  bankName: text("bank_name"),
+  accountNumber: text("account_number"),
+  accountHolderName: text("account_holder_name"),
+  status: text("status").$type<"completed" | "processing">().notNull().default("completed"),
+  createdAt: timestamp("created_at").defaultNow().notNull(),
+}, (table) => [
+  index("creator_transactions_creator_created_idx").on(table.creatorId, table.createdAt),
+]);
 

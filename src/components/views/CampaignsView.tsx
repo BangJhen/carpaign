@@ -8,7 +8,7 @@ import { Card, CardContent } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Camera, Video, Scissors, Film, Share2, LayoutGrid, Filter, CircleDollarSign, Car, Users, ChevronLeft, ChevronRight, ArrowUpRight, ChevronDown } from "lucide-react";
-import { campaigns, type Campaign } from "@/lib/campaigns-data";
+import { type Campaign } from "@/lib/campaigns-data";
 import { formatCampaignType } from "@/lib/utils";
 import { TikTokIcon, InstagramIcon, YouTubeIcon } from "@/components/ui/social-icons";
 import Autoplay from "embla-carousel-autoplay";
@@ -36,44 +36,29 @@ const jobTypes = [
   { id: "videographer", label: "Shoot & Edit", icon: Camera, color: "text-muted-foreground", campaignType: "Shoot & Edit" },
 ];
 
-const featuredCampaigns = [
-  {
-    id: 1,
-    image: "https://images.unsplash.com/photo-1494976388531-d1058494cdd8?auto=format&fit=crop&q=80&w=1600",
-    title: "BMW X5 Test Drive dan Review Experience",
-    brand: "BMW Tunas",
-    brandLogo: "BMW",
-    type: "UGC & Review",
-    reward: "Rp5.000",
-  },
-  {
-    id: 2,
-    image: "https://images.unsplash.com/photo-1502877338535-766e1452684a?auto=format&fit=crop&q=80&w=1600",
-    title: "Lexus RX Luxury Review",
-    brand: "Lexus Gallery",
-    brandLogo: "L",
-    type: "Shoot & Edit",
-    reward: "Rp7.500",
-  },
-  {
-    id: 3,
-    image: "https://images.unsplash.com/photo-1552519507-da3b142c6e3d?auto=format&fit=crop&q=80&w=1600",
-    title: "Porsche 911 Carrera S Cinematic",
-    brand: "Porsche Centre",
-    brandLogo: "P",
-    type: "Clip & Publish",
-    reward: "Rp10.000",
-  }
-];
-
-
 export function CampaignsView({ initialCampaigns }: { initialCampaigns?: Campaign[] } = {}) {
   const router = useRouter();
   const [activeTab, setActiveTab] = useState("all");
   const [selectedBrand, setSelectedBrand] = useState("all");
   const [selectedSort, setSelectedSort] = useState("newest");
 
-  const allCampaigns = initialCampaigns && initialCampaigns.length > 0 ? initialCampaigns : campaigns;
+  const allCampaigns = initialCampaigns ?? [];
+  const featuredCampaigns = useMemo(
+    () =>
+      allCampaigns.slice(0, 3).map((c) => ({
+        id: c.id,
+        image:
+          c.image ||
+          "https://images.unsplash.com/photo-1494976388531-d1058494cdd8?auto=format&fit=crop&q=80&w=1600",
+        title: c.title || c.vehicle,
+        brand: c.brand,
+        brandLogo: c.brand ? c.brand.charAt(0).toUpperCase() : "C",
+        type: c.type,
+        reward: c.reward,
+        remainingPct: 100,
+      })),
+    [allCampaigns]
+  );
   const goToJob = (id: number | string) => router.push(`/creator/campaigns/${id}`);
 
   const selectedJobType = jobTypes.find(t => t.id === activeTab);
@@ -114,6 +99,7 @@ export function CampaignsView({ initialCampaigns }: { initialCampaigns?: Campaig
     <div className="flex flex-col gap-8 max-w-[1200px] mx-auto w-full pb-20 relative">
       
       {/* Featured Campaign Carousel */}
+      {featuredCampaigns.length > 0 && (
       <motion.div initial="hidden" animate="show" variants={fadeUp} custom={0}>
         <Carousel
           plugins={[
@@ -184,12 +170,12 @@ export function CampaignsView({ initialCampaigns }: { initialCampaigns?: Campaig
                       <div className="w-full sm:w-[240px] space-y-1.5">
                         <div className="flex items-center justify-between text-xs">
                           <span className="text-white/60 font-medium text-[11px] sm:text-xs">Sisa Kuota Budget</span>
-                          <span className="text-primary font-bold text-[11px] sm:text-xs">92% Tersedia</span>
+                          <span className="text-primary font-bold text-[11px] sm:text-xs">{featured.remainingPct}% Tersedia</span>
                         </div>
                         <div className="w-full h-1.5 bg-white/10 rounded-full overflow-hidden">
                           <div
                             className="h-full bg-gradient-to-r from-primary/80 to-primary rounded-full transition-all"
-                            style={{ width: "92%" }}
+                            style={{ width: `${featured.remainingPct}%` }}
                           />
                         </div>
                       </div>
@@ -216,6 +202,7 @@ export function CampaignsView({ initialCampaigns }: { initialCampaigns?: Campaig
           </div>
         </Carousel>
       </motion.div>
+      )}
 
       {/* 5 Core Job Types Navigation */}
       <motion.div initial="hidden" animate="show" variants={fadeUp} custom={1} className="w-full">

@@ -1,9 +1,16 @@
-import { DashboardView } from "@/components/views/DashboardView";
+import { DashboardView, type CreatorVideoItem } from "@/components/views/DashboardView";
 import type { Metadata } from "next";
 import { db } from "@/db/db";
-import { campaigns as campaignsTable, dealerProfiles } from "@/db/schema";
+import {
+  campaigns as campaignsTable,
+  campaignSubmissions,
+  creatorWallets,
+  dealerProfiles,
+} from "@/db/schema";
 import { user } from "@/db/auth-schema";
+import { auth } from "@/lib/auth";
 import { eq, desc } from "drizzle-orm";
+import { headers } from "next/headers";
 
 export const dynamic = "force-dynamic";
 
@@ -12,33 +19,61 @@ export const metadata: Metadata = {
   description: "Overview performa konten, statistik view, dan estimasi reward kreator.",
 };
 
+function mapPlatform(platform: string): "tiktok" | "instagram" | "youtube" {
+  const lower = platform.toLowerCase();
+  if (lower.includes("instagram")) return "instagram";
+  if (lower.includes("youtube")) return "youtube";
+  return "tiktok";
+}
+
+function mapSubmissionStatus(status: string): {
+  status: "active" | "pending" | "rejected";
+  label: string;
+} {
+  if (status === "approved") return { status: "active", label: "Disetujui" };
+  if (status === "revision" || status === "rejected") {
+    return { status: "rejected", label: status === "revision" ? "Perlu Revisi" : "Ditolak" };
+  }
+  return { status: "pending", label: "Menunggu Review" };
+}
+
 export default async function CreatorDashboardPage() {
   let mappedCampaigns: any[] = [];
+  let mappedSubmissions: CreatorVideoItem[] | undefined = undefined;
+  let walletStats = {
+    availableBalance: 0,
+    totalEarnings: 0,
+    totalVideos: 0,
+    totalViews: 0,
+  };
 
   try {
-    const dbRows = await db
-      .select({
-        id: campaignsTable.id,
-        title: campaignsTable.title,
-        type: campaignsTable.type,
-        budget: campaignsTable.budget,
-        status: campaignsTable.status,
-        views: campaignsTable.views,
-        deadline: campaignsTable.deadline,
-        applicantsCount: campaignsTable.applicantsCount,
-        promotionalFocus: campaignsTable.promotionalFocus,
-        thumbnail: campaignsTable.thumbnail,
-        details: campaignsTable.details,
-        dealerName: dealerProfiles.dealerName,
-        userDealerName: user.name,
-        coverImage: dealerProfiles.coverImage,
-      })
-      .from(campaignsTable)
-      .leftJoin(dealerProfiles, eq(campaignsTable.dealerId, dealerProfiles.userId))
-      .leftJoin(user, eq(campaignsTable.dealerId, user.id))
-      .where(eq(campaignsTable.status, "active"))
-      .orderBy(desc(campaignsTable.createdAt))
-      .limit(6);
+    const [dbRows, session] = await Promise.all([
+      db
+        .select({
+          id: campaignsTable.id,
+          title: campaignsTable.title,
+          type: campaignsTable.type,
+          budget: campaignsTable.budget,
+          status: campaignsTable.status,
+          views: campaignsTable.views,
+          deadline: campaignsTable.deadline,
+          applicantsCount: campaignsTable.applicantsCount,
+          promotionalFocus: campaignsTable.promotionalFocus,
+          thumbnail: campaignsTable.thumbnail,
+          details: campaignsTable.details,
+          dealerName: dealerProfiles.dealerName,
+          userDealerName: user.name,
+          coverImage: dealerProfiles.coverImage,
+        })
+        .from(campaignsTable)
+        .leftJoin(dealerProfiles, eq(campaignsTable.dealerId, dealerProfiles.userId))
+        .leftJoin(user, eq(campaignsTable.dealerId, user.id))
+        .where(eq(campaignsTable.status, "active"))
+        .orderBy(desc(campaignsTable.createdAt))
+        .limit(6),
+      auth.api.getSession({ headers: await headers() }),
+    ]);
 
     mappedCampaigns = dbRows.map((row) => ({
       id: row.id,
@@ -56,13 +91,86 @@ export default async function CreatorDashboardPage() {
       socials: ["tiktok", "instagram"],
       categoryTag: "OTOMOTIF",
     }));
+
+    if (session?.user?.id) {
+      const [subRows, walletRows] = await Promise.all([
+        db
+          .select({
+            id: campaignSubmissions.id,
+            campaignId: campaignSubmissions.campaignId,
+            platform: campaignSubmissions.platform,
+            videoUrl: campaignSubmissions.videoUrl,
+            caption: campaignSubmissions.caption,
+            reportedViews: campaignSubmissions.reportedViews,
+            compensation: campaignSubmissions.compensation,
+            status: campaignSubmissions.status,
+            dealerFeedback: campaignSubmissions.dealerFeedback,
+            createdAt: campaignSubmissions.createdAt,
+            campaignTitle: campaignsTable.title,
+            dealerName: dealerProfiles.dealerName,
+            dealerUserName: user.name,
+          })
+          .from(campaignSubmissions)
+          .innerJoin(campaignsTable, eq(campaignSubmissions.campaignId, campaignsTable.id))
+          .leftJoin(dealerProfiles, eq(campaignSubmissions.dealerId, dealerProfiles.userId))
+          .leftJoin(user, eq(campaignSubmissions.dealerId, user.id))
+          .where(eq(campaignSubmissions.creatorId, session.user.id))
+          .orderBy(desc(campaignSubmissions.createdAt))
+          .limit(50),
+        db
+          .select()
+          .from(creatorWallets)
+          .where(eq(creatorWallets.creatorId, session.user.id))
+          .limit(1),
+      ]);
+
+      mappedSubmissions = subRows.map((row) => {
+        const mappedStatus = mapSubmissionStatus(row.status);
+        const isApproved = row.status === "approved";
+        const isPending = row.status === "pending";
+        return {
+          id: row.id,
+          title: row.caption || row.campaignTitle,
+          campaignName: row.dealerName || row.dealerUserName || "Dealer CARPAIGN",
+          campaignId: row.campaignId,
+          platform: mapPlatform(row.platform),
+          views: row.reportedViews.toLocaleString("id-ID"),
+          rawViews: row.reportedViews,
+          earnings: isApproved
+            ? `Rp${row.compensation.toLocaleString("id-ID")}`
+            : isPending
+            ? "Dalam Review"
+            : "Rp0",
+          rawEarnings: isApproved ? row.compensation : 0,
+          date: new Date(row.createdAt).toLocaleDateString("id-ID", {
+            day: "numeric",
+            month: "short",
+            year: "numeric",
+          }),
+          status: mappedStatus.status,
+          statusLabel: mappedStatus.label,
+          rejectReason: row.dealerFeedback || undefined,
+          url: row.videoUrl,
+        };
+      });
+
+      const totalViewsSum = subRows.reduce((acc, r) => acc + (r.reportedViews || 0), 0);
+      walletStats = {
+        availableBalance: walletRows[0]?.available ?? 0,
+        totalEarnings: walletRows[0]?.totalEarned ?? 0,
+        totalVideos: subRows.length,
+        totalViews: totalViewsSum,
+      };
+    }
   } catch (error) {
-    console.error("Failed to query creator dashboard campaigns from DB:", error);
+    console.error("Failed to query creator dashboard from DB:", error);
   }
 
   return (
     <DashboardView
-      initialCampaigns={mappedCampaigns.length > 0 ? mappedCampaigns : undefined}
+      initialCampaigns={mappedCampaigns}
+      initialSubmissions={mappedSubmissions}
+      userStats={walletStats}
     />
   );
 }

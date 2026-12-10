@@ -112,7 +112,24 @@ function CustomChartTooltip({
   return null;
 }
 
-const initialCreatorVideos = [
+export interface CreatorVideoItem {
+  id: string;
+  title: string;
+  campaignName: string;
+  campaignId: string;
+  platform: "tiktok" | "instagram" | "youtube";
+  views: string;
+  rawViews: number;
+  earnings: string;
+  rawEarnings: number;
+  date: string;
+  status: "active" | "pending" | "rejected";
+  statusLabel: string;
+  rejectReason?: string;
+  url: string;
+}
+
+const initialCreatorVideos: CreatorVideoItem[] = [
   {
     id: "vid-1",
     title: "Review Singkat All New HRV Tipe RS",
@@ -179,9 +196,11 @@ const initialCreatorVideos = [
 
 export function DashboardView({
   initialCampaigns,
+  initialSubmissions,
   userStats,
 }: {
   initialCampaigns?: any[];
+  initialSubmissions?: CreatorVideoItem[];
   userStats?: {
     totalViews?: number | string;
     totalVideos?: number | string;
@@ -189,6 +208,7 @@ export function DashboardView({
     totalEarnings?: number | string;
   };
 } = {}) {
+  const creatorVideos = initialSubmissions ?? [];
   const router = useRouter();
   const { data: session } = useSession();
 
@@ -209,7 +229,7 @@ export function DashboardView({
   const statCards = [
     {
       label: "Total Pendapatan",
-      value: userStats?.totalEarnings ? `Rp${Number(userStats.totalEarnings).toLocaleString("id-ID")}` : "Rp2.450.000",
+      value: `Rp${Number(userStats?.totalEarnings ?? 0).toLocaleString("id-ID")}`,
       sub: "Akumulasi reward terverifikasi",
       icon: Wallet,
       glowColor: "rgba(212, 175, 55, 0.08)",
@@ -218,7 +238,7 @@ export function DashboardView({
     },
     {
       label: "Saldo Siap Tarik",
-      value: userStats?.availableBalance ? `Rp${Number(userStats.availableBalance).toLocaleString("id-ID")}` : "Rp850.000",
+      value: `Rp${Number(userStats?.availableBalance ?? 0).toLocaleString("id-ID")}`,
       sub: "Dapat dicairkan ke rekening",
       icon: Banknote,
       glowColor: "rgba(212, 175, 55, 0.06)",
@@ -227,7 +247,7 @@ export function DashboardView({
     },
     {
       label: "Total Tayangan",
-      value: userStats?.totalViews ? Number(userStats.totalViews).toLocaleString("id-ID") : "128.4K",
+      value: Number(userStats?.totalViews ?? 0).toLocaleString("id-ID"),
       sub: "Kenaikan 18.2% minggu ini",
       icon: Eye,
       glowColor: "rgba(255, 255, 255, 0.03)",
@@ -247,7 +267,7 @@ export function DashboardView({
 
   // Filtered Video Submissions
   const filteredVideos = useMemo(() => {
-    return initialCreatorVideos
+    return creatorVideos
       .filter((v) => {
         if (activeVideoTab !== "all" && v.status !== activeVideoTab) return false;
         if (videoCampaignFilter !== "all" && v.campaignId !== videoCampaignFilter) return false;
@@ -259,7 +279,7 @@ export function DashboardView({
         if (videoSortFilter === "oldest") return a.id.localeCompare(b.id);
         return b.id.localeCompare(a.id); // newest
       });
-  }, [activeVideoTab, videoCampaignFilter, videoSortFilter]);
+  }, [creatorVideos, activeVideoTab, videoCampaignFilter, videoSortFilter]);
 
   const handleCopyLink = (url: string, id: string) => {
     navigator.clipboard.writeText(url);
@@ -530,10 +550,10 @@ export function DashboardView({
               {/* Filter Pills */}
               <div className="flex items-center gap-1.5 overflow-x-auto no-scrollbar">
                 {[
-                  { id: "all", label: "Semua Konten", count: initialCreatorVideos.length },
-                  { id: "active", label: "Disetujui", count: initialCreatorVideos.filter((v) => v.status === "active").length },
-                  { id: "pending", label: "Menunggu Review", count: initialCreatorVideos.filter((v) => v.status === "pending").length },
-                  { id: "rejected", label: "Perlu Revisi", count: initialCreatorVideos.filter((v) => v.status === "rejected").length },
+                  { id: "all", label: "Semua Konten", count: creatorVideos.length },
+                  { id: "active", label: "Disetujui", count: creatorVideos.filter((v) => v.status === "active").length },
+                  { id: "pending", label: "Menunggu Review", count: creatorVideos.filter((v) => v.status === "pending").length },
+                  { id: "rejected", label: "Perlu Revisi", count: creatorVideos.filter((v) => v.status === "rejected").length },
                 ].map((tab) => {
                   const isActive = activeVideoTab === tab.id;
                   return (

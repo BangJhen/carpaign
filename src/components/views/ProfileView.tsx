@@ -41,6 +41,7 @@ import { toast } from "sonner";
 import { useSession } from "@/lib/auth-client";
 import { compressImage } from "@/lib/image-compression";
 import { updateCreatorProfile } from "@/app/actions/creatorProfile";
+import type { CreatorBioLayout } from "@/db/schema";
 import { TikTokIcon, InstagramIcon, YouTubeIcon } from "@/components/ui/social-icons";
 
 const fadeUp = {
@@ -71,6 +72,7 @@ export type CreatorProfileData = {
   avatarImage?: string | null;
   coverImage?: string | null;
   referralCode?: string | null;
+  bioLayout?: CreatorBioLayout | null;
 };
 
 export interface SocialValidationResult {
@@ -203,6 +205,13 @@ export function ProfileView({
     avatarImage: initialProfile?.avatarImage || (session?.user as any)?.image || "",
     coverImage: initialProfile?.coverImage || (session?.user as any)?.coverImage || "",
     referralCode: initialProfile?.referralCode || "",
+    bioLayout: initialProfile?.bioLayout || {
+      layout: "bento",
+      theme: "gold",
+      headline: "Pilih unit mobil di bawah untuk info promo & test drive via WhatsApp",
+      showLocation: true,
+      showSocials: true,
+    },
   });
 
   const referralCode = form.referralCode || initialProfile?.referralCode || "";
@@ -373,6 +382,7 @@ export function ProfileView({
           avatarImage: form.avatarImage,
           coverImage: form.coverImage,
           referralCode: form.referralCode,
+          bioLayout: form.bioLayout,
         });
 
         toast.success(`${sectionName} berhasil disimpan`, {
@@ -727,6 +737,134 @@ export function ProfileView({
                         <ExternalLink className="size-3.5" />
                         <span>Buka</span>
                       </button>
+                    </div>
+                  </div>
+
+                  {/* KUSTOMISASI TAMPILAN LINKTREE / BENTO MOBILE */}
+                  <div className="mt-4 pt-4 border-t border-white/[0.06] space-y-4">
+                    <div className="flex items-center justify-between gap-2">
+                      <div>
+                        <p className="text-xs font-semibold text-white">Kustomisasi Tampilan Bio (Mobile-First)</p>
+                        <p className="text-[11px] text-white/45">Atur gaya kartu mobil ala Linktree/Bento saat dibuka customer dari bio Anda.</p>
+                      </div>
+                      <Button
+                        type="button"
+                        size="sm"
+                        disabled={isPending}
+                        onClick={() => handleSaveAll("Tampilan Bio Linktree")}
+                        className="h-8 px-3 rounded-lg text-[11px] font-bold bg-primary text-black hover:bg-primary/90 shrink-0"
+                      >
+                        {isPending ? "Menyimpan..." : "Simpan Layout"}
+                      </Button>
+                    </div>
+
+                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                      <div className="space-y-1.5">
+                        <label className="text-[11px] font-medium text-white/60">Gaya Layout Katalog</label>
+                        <div className="grid grid-cols-3 gap-1.5">
+                          {[
+                            { id: "bento" as const, label: "Bento 2×" },
+                            { id: "list" as const, label: "List Klasik" },
+                            { id: "featured" as const, label: "Sorotan" },
+                          ].map((opt) => (
+                            <button
+                              key={opt.id}
+                              type="button"
+                              onClick={() =>
+                                setForm((prev) => ({
+                                  ...prev,
+                                  bioLayout: { ...prev.bioLayout, layout: opt.id },
+                                }))
+                              }
+                              className={`py-2 px-2 rounded-lg text-[11px] font-semibold border transition-all cursor-pointer ${
+                                form.bioLayout.layout === opt.id
+                                  ? "bg-primary/15 border-primary/50 text-primary"
+                                  : "bg-[#16181C] border-white/10 text-white/60 hover:text-white"
+                              }`}
+                            >
+                              {opt.label}
+                            </button>
+                          ))}
+                        </div>
+                      </div>
+
+                      <div className="space-y-1.5">
+                        <label className="text-[11px] font-medium text-white/60">Warna Aksen Tema</label>
+                        <div className="grid grid-cols-4 gap-1.5">
+                          {[
+                            { id: "gold" as const, label: "Gold", dot: "bg-[#D4AF37]" },
+                            { id: "emerald" as const, label: "Hijau", dot: "bg-emerald-400" },
+                            { id: "crimson" as const, label: "Merah", dot: "bg-rose-500" },
+                            { id: "silver" as const, label: "Silver", dot: "bg-white" },
+                          ].map((t) => (
+                            <button
+                              key={t.id}
+                              type="button"
+                              onClick={() =>
+                                setForm((prev) => ({
+                                  ...prev,
+                                  bioLayout: { ...prev.bioLayout, theme: t.id },
+                                }))
+                              }
+                              className={`py-2 px-2 rounded-lg text-[11px] font-semibold border flex items-center justify-center gap-1.5 transition-all cursor-pointer ${
+                                form.bioLayout.theme === t.id
+                                  ? "bg-white/10 border-white/40 text-white"
+                                  : "bg-[#16181C] border-white/10 text-white/55 hover:text-white"
+                              }`}
+                            >
+                              <span className={`size-2 rounded-full ${t.dot}`} />
+                              <span>{t.label}</span>
+                            </button>
+                          ))}
+                        </div>
+                      </div>
+                    </div>
+
+                    <div className="space-y-1.5">
+                      <label className="text-[11px] font-medium text-white/60">Pesan Sambutan Bio (Headline)</label>
+                      <input
+                        type="text"
+                        value={form.bioLayout.headline || ""}
+                        onChange={(e) =>
+                          setForm((prev) => ({
+                            ...prev,
+                            bioLayout: { ...prev.bioLayout, headline: e.target.value },
+                          }))
+                        }
+                        placeholder="Pilih unit mobil di bawah untuk info promo & test drive via WhatsApp"
+                        className="w-full h-9 rounded-lg bg-[#16181C] border border-white/10 px-3 text-xs text-white outline-none focus:border-primary/60"
+                      />
+                    </div>
+
+                    <div className="flex flex-wrap items-center gap-4 text-xs text-white/75">
+                      <label className="inline-flex items-center gap-2 cursor-pointer">
+                        <input
+                          type="checkbox"
+                          checked={form.bioLayout.showLocation !== false}
+                          onChange={(e) =>
+                            setForm((prev) => ({
+                              ...prev,
+                              bioLayout: { ...prev.bioLayout, showLocation: e.target.checked },
+                            }))
+                          }
+                          className="accent-[#D4AF37]"
+                        />
+                        <span>Tampilkan Lokasi Kota</span>
+                      </label>
+                      <label className="inline-flex items-center gap-2 cursor-pointer">
+                        <input
+                          type="checkbox"
+                          checked={form.bioLayout.showSocials !== false}
+                          onChange={(e) =>
+                            setForm((prev) => ({
+                              ...prev,
+                              bioLayout: { ...prev.bioLayout, showSocials: e.target.checked },
+                            }))
+                          }
+                          className="accent-[#D4AF37]"
+                        />
+                        <span>Tampilkan Tombol Sosmed</span>
+                      </label>
                     </div>
                   </div>
                 </div>
