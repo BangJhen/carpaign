@@ -28,6 +28,8 @@ import {
   RefreshCw,
   Copy,
   CheckCheck,
+  MousePointerClick,
+  TrendingUp,
 } from "lucide-react";
 import { motion, type Variants } from "framer-motion";
 import { useRouter } from "next/navigation";
@@ -40,15 +42,6 @@ import {
 } from "@/components/ui/social-icons";
 import { formatCampaignType } from "@/lib/utils";
 import { toast } from "sonner";
-import {
-  AreaChart,
-  Area,
-  XAxis,
-  YAxis,
-  CartesianGrid,
-  Tooltip,
-  ResponsiveContainer,
-} from "recharts";
 
 const fadeUp: Variants = {
   hidden: { opacity: 0, y: 16 },
@@ -62,55 +55,6 @@ const fadeUp: Variants = {
     },
   }),
 };
-
-// Analytics Data for Creators
-const WEEKLY_PERFORMANCE_DATA = [
-  { day: "Sen", views: 14200, earnings: 71000 },
-  { day: "Sel", views: 18500, earnings: 92500 },
-  { day: "Rab", views: 22400, earnings: 112000 },
-  { day: "Kam", views: 19800, earnings: 99000 },
-  { day: "Jum", views: 28600, earnings: 143000 },
-  { day: "Sab", views: 34200, earnings: 171000 },
-  { day: "Min", views: 42800, earnings: 214000 },
-];
-
-const MONTHLY_PERFORMANCE_DATA = [
-  { day: "Minggu 1", views: 46000, earnings: 230000 },
-  { day: "Minggu 2", views: 68000, earnings: 340000 },
-  { day: "Minggu 3", views: 92000, earnings: 460000 },
-  { day: "Minggu 4", views: 128400, earnings: 642000 },
-];
-
-interface CustomTooltipProps {
-  active?: boolean;
-  payload?: Array<{ value: number; name: string }>;
-  label?: string;
-  metricType: "views" | "earnings";
-}
-
-function CustomChartTooltip({
-  active,
-  payload,
-  label,
-  metricType,
-}: CustomTooltipProps) {
-  if (active && payload && payload.length) {
-    const val = payload[0].value;
-    return (
-      <div className="bg-[#14161a] border border-primary/30 p-3 rounded-xl shadow-2xl space-y-1 backdrop-blur-md">
-        <p className="text-[11px] font-mono text-white/50 uppercase tracking-wider">
-          {label}
-        </p>
-        <p className="text-sm font-bold text-primary">
-          {metricType === "views"
-            ? `${val.toLocaleString("id-ID")} Tayangan`
-            : `Rp ${val.toLocaleString("id-ID")} Reward`}
-        </p>
-      </div>
-    );
-  }
-  return null;
-}
 
 export interface CreatorVideoItem {
   id: string;
@@ -206,6 +150,20 @@ export function DashboardView({
     totalVideos?: number | string;
     availableBalance?: number | string;
     totalEarnings?: number | string;
+    approvedCount?: number;
+    pendingCount?: number;
+    revisionCount?: number;
+    totalClicks?: number;
+    contactedLeads?: number;
+    testDriveLeads?: number;
+    soldLeads?: number;
+    topClickedCampaigns?: {
+      campaignId: string;
+      title: string;
+      dealerName: string;
+      clicks: number;
+      sold: number;
+    }[];
   };
 } = {}) {
   const creatorVideos = initialSubmissions ?? [];
@@ -214,50 +172,57 @@ export function DashboardView({
 
   const userName = session?.user?.name?.split(" ")[0] || "Kreator";
 
-  // Chart states
-  const [timeframe, setTimeframe] = useState<"7d" | "30d">("7d");
-  const [metricTab, setMetricTab] = useState<"views" | "earnings">("views");
-  const activeChartData =
-    timeframe === "7d" ? WEEKLY_PERFORMANCE_DATA : MONTHLY_PERFORMANCE_DATA;
-
   // Video Submissions state
   const [activeVideoTab, setActiveVideoTab] = useState<string>("all");
   const [videoCampaignFilter, setVideoCampaignFilter] = useState<string>("all");
   const [videoSortFilter, setVideoSortFilter] = useState<string>("newest");
   const [copiedId, setCopiedId] = useState<string | null>(null);
 
+  const totalViewsNum = Number(userStats?.totalViews ?? 0);
+  const totalVideosNum = Number(userStats?.totalVideos ?? creatorVideos.length);
+  const approvedNum = Number(userStats?.approvedCount ?? creatorVideos.filter((v) => v.status === "active").length);
+  const pendingNum = Number(userStats?.pendingCount ?? creatorVideos.filter((v) => v.status === "pending").length);
+  const revisionNum = Number(userStats?.revisionCount ?? creatorVideos.filter((v) => v.status === "rejected").length);
+  const totalClicksNum = Number(userStats?.totalClicks ?? 0);
+  const contactedLeadsNum = Number(userStats?.contactedLeads ?? 0);
+  const testDriveLeadsNum = Number(userStats?.testDriveLeads ?? 0);
+  const soldLeadsNum = Number(userStats?.soldLeads ?? 0);
+  const inProgressLeads = contactedLeadsNum + testDriveLeadsNum;
+  const ctrPercent = totalViewsNum > 0 ? ((totalClicksNum / totalViewsNum) * 100).toFixed(2) : "0.00";
+  const topClickedCampaigns = userStats?.topClickedCampaigns ?? [];
+
   const statCards = [
     {
-      label: "Total Pendapatan",
-      value: `Rp${Number(userStats?.totalEarnings ?? 0).toLocaleString("id-ID")}`,
-      sub: "Akumulasi reward terverifikasi",
-      icon: Wallet,
+      label: "Saldo Siap Tarik",
+      value: `Rp${Number(userStats?.availableBalance ?? 0).toLocaleString("id-ID")}`,
+      sub: `Total reward: Rp${Number(userStats?.totalEarnings ?? 0).toLocaleString("id-ID")}`,
+      icon: Banknote,
       glowColor: "rgba(212, 175, 55, 0.08)",
       waveColor: "from-primary/0 via-primary/30 to-primary/0",
       isGold: true,
     },
     {
-      label: "Saldo Siap Tarik",
-      value: `Rp${Number(userStats?.availableBalance ?? 0).toLocaleString("id-ID")}`,
-      sub: "Dapat dicairkan ke rekening",
-      icon: Banknote,
-      glowColor: "rgba(212, 175, 55, 0.06)",
-      waveColor: "from-primary/0 via-primary/20 to-primary/0",
-      isGold: true,
-    },
-    {
       label: "Total Tayangan",
-      value: Number(userStats?.totalViews ?? 0).toLocaleString("id-ID"),
-      sub: "Kenaikan 18.2% minggu ini",
+      value: totalViewsNum.toLocaleString("id-ID"),
+      sub: `${approvedNum} konten terverifikasi`,
       icon: Eye,
       glowColor: "rgba(255, 255, 255, 0.03)",
       waveColor: "from-white/0 via-white/10 to-white/0",
       isGold: false,
     },
     {
+      label: "Klik Prospek WA",
+      value: totalClicksNum.toLocaleString("id-ID"),
+      sub: `${ctrPercent}% CTR · ${soldLeadsNum} Unit Terjual`,
+      icon: MousePointerClick,
+      glowColor: "rgba(16, 185, 129, 0.06)",
+      waveColor: "from-emerald-500/0 via-emerald-500/25 to-emerald-500/0",
+      isGold: false,
+    },
+    {
       label: "Konten & Submisi",
-      value: userStats?.totalVideos ? `${userStats.totalVideos} Video` : "14 Video",
-      sub: "10 Disetujui · 3 Review · 1 Revisi",
+      value: `${totalVideosNum} Video`,
+      sub: `${approvedNum} Disetujui · ${pendingNum} Review · ${revisionNum} Revisi`,
       icon: Video,
       glowColor: "rgba(255, 255, 255, 0.03)",
       waveColor: "from-white/0 via-white/10 to-white/0",
@@ -387,7 +352,7 @@ export function DashboardView({
         })}
       </div>
 
-      {/* 3. Analytics Chart */}
+      {/* 3. Analisis Klik & Atribusi Bio Kreator */}
       <motion.div
         initial="hidden"
         animate="show"
@@ -396,133 +361,143 @@ export function DashboardView({
         className="w-full"
       >
         <Card className="border-white/5 bg-[#111316] p-5 sm:p-6 rounded-2xl shadow-none">
-          {/* Chart Header Controls */}
-          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 mb-6">
+          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 mb-5">
             <div>
-              <h3 className="text-base font-bold text-white">
-                Performa Konten & Reward
-              </h3>
+              <div className="flex items-center gap-2">
+                <h3 className="text-base font-bold text-white">
+                  KPI & Analisis Klik Bio Kreator
+                </h3>
+                <span className="text-[10px] font-semibold px-2 py-0.5 rounded-full bg-emerald-500/10 text-emerald-400 border border-emerald-500/20">
+                  Live Atribusi WA
+                </span>
+              </div>
               <p className="text-xs text-white/50 mt-0.5">
-                Pertumbuhan akumulasi tayangan dan estimasi pendapatan harian Anda
+                Pelacakan calon pembeli dari profil bio Anda menuju WhatsApp dealer hingga status closing
               </p>
             </div>
 
-            <div className="flex items-center gap-2.5 flex-wrap">
-              {/* Metric Selector */}
-              <div className="flex items-center bg-[#0a0a0c] border border-white/5 rounded-xl p-0.5">
-                <button
-                  onClick={() => setMetricTab("views")}
-                  className={`px-3 py-1.5 rounded-lg text-xs font-semibold transition-all cursor-pointer ${
-                    metricTab === "views"
-                      ? "bg-primary text-black"
-                      : "text-white/50 hover:text-white"
-                  }`}
-                >
-                  Tayangan
-                </button>
-                <button
-                  onClick={() => setMetricTab("earnings")}
-                  className={`px-3 py-1.5 rounded-lg text-xs font-semibold transition-all cursor-pointer ${
-                    metricTab === "earnings"
-                      ? "bg-primary text-black"
-                      : "text-white/50 hover:text-white"
-                  }`}
-                >
-                  Reward (Rp)
-                </button>
-              </div>
-
-              {/* Timeframe Selector */}
-              <div className="flex items-center bg-[#0a0a0c] border border-white/5 rounded-xl p-0.5">
-                <button
-                  onClick={() => setTimeframe("7d")}
-                  className={`px-3 py-1.5 rounded-lg text-xs font-semibold transition-all cursor-pointer ${
-                    timeframe === "7d"
-                      ? "bg-white/10 text-white"
-                      : "text-white/40 hover:text-white"
-                  }`}
-                >
-                  7 Hari
-                </button>
-                <button
-                  onClick={() => setTimeframe("30d")}
-                  className={`px-3 py-1.5 rounded-lg text-xs font-semibold transition-all cursor-pointer ${
-                    timeframe === "30d"
-                      ? "bg-white/10 text-white"
-                      : "text-white/40 hover:text-white"
-                  }`}
-                >
-                  30 Hari
-                </button>
-              </div>
-            </div>
-          </div>
-
-          {/* Recharts Area */}
-          <div className="h-[260px] w-full mt-2">
-            <ResponsiveContainer width="100%" height="100%">
-              <AreaChart
-                data={activeChartData}
-                margin={{ top: 10, right: 10, left: -15, bottom: 0 }}
+            <Link href="/creator/analitik">
+              <Button
+                variant="outline"
+                size="sm"
+                className="h-9 px-3.5 rounded-xl gap-1.5 text-xs font-semibold border-white/10 bg-[#0a0a0c] text-white/80 hover:text-white hover:border-primary/40 transition-all cursor-pointer"
               >
-                <defs>
-                  <linearGradient id="creatorChartGradient" x1="0" y1="0" x2="0" y2="1">
-                    <stop offset="5%" stopColor="#D4AF37" stopOpacity={0.25} />
-                    <stop offset="95%" stopColor="#D4AF37" stopOpacity={0} />
-                  </linearGradient>
-                </defs>
-                <CartesianGrid
-                  strokeDasharray="3 3"
-                  stroke="rgba(255, 255, 255, 0.04)"
-                  vertical={false}
-                />
-                <XAxis
-                  dataKey="day"
-                  axisLine={false}
-                  tickLine={false}
-                  tick={{ fill: "#ffffff50", fontSize: 11, fontWeight: 500 }}
-                  dy={8}
-                />
-                <YAxis
-                  axisLine={false}
-                  tickLine={false}
-                  tick={{ fill: "#ffffff30", fontSize: 10, fontWeight: 400 }}
-                  tickFormatter={(val) => {
-                    return val >= 1000 ? `${(val / 1000).toFixed(0)}k` : val;
-                  }}
-                />
-                <Tooltip
-                  content={
-                    <CustomChartTooltip metricType={metricTab} />
-                  }
-                />
-                <Area
-                  type="monotone"
-                  dataKey={metricTab}
-                  stroke="#D4AF37"
-                  strokeWidth={2.5}
-                  fillOpacity={1}
-                  fill="url(#creatorChartGradient)"
-                />
-              </AreaChart>
-            </ResponsiveContainer>
+                <TrendingUp className="size-3.5 text-primary" />
+                <span>Analitik Mendalam</span>
+                <ChevronRight className="size-3.5" />
+              </Button>
+            </Link>
           </div>
 
-          {/* Micro Stats Footer */}
-          <div className="grid grid-cols-3 gap-2 pt-4 border-t border-white/5 mt-4 text-center">
-            <div>
-              <p className="text-[10px] text-white/40 uppercase font-mono">Rata-Rata Views</p>
-              <p className="text-xs sm:text-sm font-semibold text-white mt-0.5">9.1K / Video</p>
+          {/* Click Funnel Mini KPIs */}
+          <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 mb-5">
+            <div className="rounded-xl bg-[#0a0a0c] border border-white/5 p-3.5">
+              <p className="text-[11px] text-white/45 font-medium">Klik Bio → WA</p>
+              <p className="text-xl font-bold text-white mt-1">
+                {totalClicksNum.toLocaleString("id-ID")}
+              </p>
+              <p className="text-[11px] text-emerald-400/90 mt-0.5">
+                CTR {ctrPercent}% dari views
+              </p>
             </div>
-            <div className="border-x border-white/5">
-              <p className="text-[10px] text-white/40 uppercase font-mono">Rate Rata-Rata</p>
-              <p className="text-xs sm:text-sm font-semibold text-primary mt-0.5">Rp5.000 / 1K</p>
+            <div className="rounded-xl bg-[#0a0a0c] border border-white/5 p-3.5">
+              <p className="text-[11px] text-white/45 font-medium">Diproses Dealer</p>
+              <p className="text-xl font-bold text-amber-300 mt-1">
+                {inProgressLeads.toLocaleString("id-ID")}
+              </p>
+              <p className="text-[11px] text-white/40 mt-0.5">
+                {contactedLeadsNum} Simulasi · {testDriveLeadsNum} Test Drive
+              </p>
             </div>
-            <div>
-              <p className="text-[10px] text-white/40 uppercase font-mono">Approval Rate</p>
-              <p className="text-xs sm:text-sm font-semibold text-white mt-0.5">92% Lolos</p>
+            <div className="rounded-xl bg-[#0a0a0c] border border-white/5 p-3.5">
+              <p className="text-[11px] text-white/45 font-medium">Unit Terjual</p>
+              <p className="text-xl font-bold text-primary mt-1">
+                {soldLeadsNum.toLocaleString("id-ID")}
+              </p>
+              <p className="text-[11px] text-white/40 mt-0.5">
+                {totalClicksNum > 0
+                  ? `${((soldLeadsNum / totalClicksNum) * 100).toFixed(1)}% closing rate`
+                  : "Menunggu konversi"}
+              </p>
+            </div>
+            <div className="rounded-xl bg-[#0a0a0c] border border-white/5 p-3.5">
+              <p className="text-[11px] text-white/45 font-medium">Menunggu Tindak Lanjut</p>
+              <p className="text-xl font-bold text-white/90 mt-1">
+                {Math.max(0, totalClicksNum - inProgressLeads - soldLeadsNum).toLocaleString("id-ID")}
+              </p>
+              <p className="text-[11px] text-white/40 mt-0.5">
+                Klik baru belum di-update
+              </p>
             </div>
           </div>
+
+          {/* Top Campaigns by Bio Clicks */}
+          {topClickedCampaigns.length > 0 ? (
+            <div className="rounded-xl bg-[#0a0a0c] border border-white/5 p-4 space-y-3">
+              <div className="flex items-center justify-between text-xs">
+                <span className="font-semibold text-white/80">
+                  Kampanye Penyumbang Klik Terbanyak
+                </span>
+                <span className="text-[11px] text-white/40">
+                  Sumber: Link Bio & Tiket WA
+                </span>
+              </div>
+              <div className="space-y-2.5">
+                {topClickedCampaigns.map((item) => {
+                  const sharePct =
+                    totalClicksNum > 0
+                      ? Math.round((item.clicks / totalClicksNum) * 100)
+                      : 0;
+                  return (
+                    <div
+                      key={item.campaignId}
+                      className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 py-2 border-t border-white/5 first:border-t-0 first:pt-0"
+                    >
+                      <div className="min-w-0">
+                        <p className="text-xs font-semibold text-white truncate">
+                          {item.title}
+                        </p>
+                        <p className="text-[11px] text-white/45 truncate">
+                          {item.dealerName}
+                        </p>
+                      </div>
+                      <div className="flex items-center gap-4 shrink-0 text-xs">
+                        <div className="w-24 h-1.5 bg-white/5 rounded-full overflow-hidden hidden sm:block">
+                          <div
+                            className="h-full bg-emerald-400 rounded-full"
+                            style={{ width: `${sharePct}%` }}
+                          />
+                        </div>
+                        <span className="font-semibold text-white tabular-nums">
+                          {item.clicks} Klik ({sharePct}%)
+                        </span>
+                        {item.sold > 0 && (
+                          <span className="text-[11px] font-semibold px-2 py-0.5 rounded-md bg-primary/15 text-primary">
+                            {item.sold} Terjual
+                          </span>
+                        )}
+                      </div>
+                    </div>
+                  );
+                })}
+              </div>
+            </div>
+          ) : (
+            <div className="rounded-xl bg-[#0a0a0c] border border-dashed border-white/10 p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+              <p className="text-xs text-white/55">
+                Belum ada klik prospek dari profil bio Anda. Bagikan tautan bio di caption TikTok/Reels agar calon pembeli diarahkan ke WhatsApp dealer secara terlacak.
+              </p>
+              <Link href="/creator/profile" className="shrink-0">
+                <Button
+                  variant="outline"
+                  size="sm"
+                  className="h-8 text-xs border-white/10 bg-white/5 text-white hover:bg-white/10 cursor-pointer"
+                >
+                  Atur Profil Bio
+                </Button>
+              </Link>
+            </div>
+          )}
         </Card>
       </motion.div>
 

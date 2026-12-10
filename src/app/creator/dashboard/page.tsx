@@ -6,6 +6,7 @@ import {
   campaignSubmissions,
   creatorWallets,
   dealerProfiles,
+  leadClicks,
 } from "@/db/schema";
 import { user } from "@/db/auth-schema";
 import { auth } from "@/lib/auth";
@@ -45,6 +46,20 @@ export default async function CreatorDashboardPage() {
     totalEarnings: 0,
     totalVideos: 0,
     totalViews: 0,
+    approvedCount: 0,
+    pendingCount: 0,
+    revisionCount: 0,
+    totalClicks: 0,
+    contactedLeads: 0,
+    testDriveLeads: 0,
+    soldLeads: 0,
+    topClickedCampaigns: [] as {
+      campaignId: string;
+      title: string;
+      dealerName: string;
+      clicks: number;
+      sold: number;
+    }[],
   };
 
   try {
@@ -93,7 +108,7 @@ export default async function CreatorDashboardPage() {
     }));
 
     if (session?.user?.id) {
-      const [subRows, walletRows] = await Promise.all([
+      const [subRows, walletRows, clickRows] = await Promise.all([
         db
           .select({
             id: campaignSubmissions.id,
@@ -122,6 +137,20 @@ export default async function CreatorDashboardPage() {
           .from(creatorWallets)
           .where(eq(creatorWallets.creatorId, session.user.id))
           .limit(1),
+        db
+          .select({
+            id: leadClicks.id,
+            campaignId: leadClicks.campaignId,
+            status: leadClicks.status,
+            campaignTitle: campaignsTable.title,
+            dealerName: dealerProfiles.dealerName,
+            dealerUserName: user.name,
+          })
+          .from(leadClicks)
+          .innerJoin(campaignsTable, eq(leadClicks.campaignId, campaignsTable.id))
+          .leftJoin(dealerProfiles, eq(leadClicks.dealerId, dealerProfiles.userId))
+          .leftJoin(user, eq(leadClicks.dealerId, user.id))
+          .where(eq(leadClicks.creatorId, session.user.id)),
       ]);
 
       mappedSubmissions = subRows.map((row) => {
@@ -155,11 +184,55 @@ export default async function CreatorDashboardPage() {
       });
 
       const totalViewsSum = subRows.reduce((acc, r) => acc + (r.reportedViews || 0), 0);
+      const approvedCount = subRows.filter((r) => r.status === "approved").length;
+      const pendingCount = subRows.filter((r) => r.status === "pending").length;
+      const revisionCount = subRows.filter((r) => r.status === "revision" || r.status === "rejected").length;
+
+      const campaignClickMap = new Map<
+        string,
+        { campaignId: string; title: string; dealerName: string; clicks: number; sold: number }
+      >();
+      let contactedLeads = 0;
+      let testDriveLeads = 0;
+      let soldLeads = 0;
+
+      for (const click of clickRows) {
+        if (click.status === "dihubungi") contactedLeads += 1;
+        if (click.status === "test_drive") testDriveLeads += 1;
+        if (click.status === "terjual") soldLeads += 1;
+
+        const existing = campaignClickMap.get(click.campaignId);
+        if (existing) {
+          existing.clicks += 1;
+          if (click.status === "terjual") existing.sold += 1;
+        } else {
+          campaignClickMap.set(click.campaignId, {
+            campaignId: click.campaignId,
+            title: click.campaignTitle,
+            dealerName: click.dealerName || click.dealerUserName || "Dealer CARPAIGN",
+            clicks: 1,
+            sold: click.status === "terjual" ? 1 : 0,
+          });
+        }
+      }
+
+      const topClickedCampaigns = Array.from(campaignClickMap.values())
+        .sort((a, b) => b.clicks - a.clicks)
+        .slice(0, 4);
+
       walletStats = {
         availableBalance: walletRows[0]?.available ?? 0,
         totalEarnings: walletRows[0]?.totalEarned ?? 0,
         totalVideos: subRows.length,
         totalViews: totalViewsSum,
+        approvedCount,
+        pendingCount,
+        revisionCount,
+        totalClicks: clickRows.length,
+        contactedLeads,
+        testDriveLeads,
+        soldLeads,
+        topClickedCampaigns,
       };
     }
   } catch (error) {
