@@ -23,18 +23,31 @@ export type SubmitContentInput = {
   notes?: string;
 };
 
-function computeCreatorCompensation(campaign: {
-  budget: number;
-  type: string;
-  details: unknown;
-}): number {
+function computeCreatorCompensation(
+  campaign: {
+    budget: number;
+    type: string;
+    details: unknown;
+  },
+  reportedViews: number
+): number {
   const details = (campaign.details ?? {}) as Record<string, unknown>;
+
+  if (campaign.type === "Clipping") {
+    const cpm = Number(details.cpm ?? details.ratePer1k ?? 0);
+    const effectiveCpm = Number.isFinite(cpm) && cpm > 0 ? cpm : 15_000;
+    const maxViews = Number(details.maxViewsPerClipper ?? 0);
+    const billableViews =
+      Number.isFinite(maxViews) && maxViews > 0
+        ? Math.min(reportedViews, maxViews)
+        : reportedViews;
+    const calculated = Math.floor((billableViews / 1000) * effectiveCpm);
+    return Math.min(Math.max(0, calculated), campaign.budget);
+  }
+
   const feePerCreator = Number(details.feePerCreator ?? details.fee ?? details.reward ?? 0);
   if (Number.isFinite(feePerCreator) && feePerCreator >= 50_000) {
     return Math.min(Math.round(feePerCreator), campaign.budget);
-  }
-  if (campaign.type === "Clipping") {
-    return Math.min(campaign.budget, 500_000);
   }
   return campaign.budget;
 }
@@ -78,7 +91,7 @@ export async function submitCampaignContent(input: SubmitContentInput) {
       throw new Error("Kampanye tidak ditemukan atau belum aktif.");
     }
 
-    const compensation = computeCreatorCompensation(campaign);
+    const compensation = computeCreatorCompensation(campaign, reportedViews);
     const autoApproveAt = new Date(Date.now() + 72 * 60 * 60 * 1000); // 3x24 jam
     const id = crypto.randomUUID();
 
