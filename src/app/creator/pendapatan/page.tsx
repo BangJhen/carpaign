@@ -68,6 +68,7 @@ export default async function CreatorPendapatanPage() {
         rawAmount: isPositive ? tx.amount : -tx.amount,
         status: tx.status === "completed" ? (isPositive ? "Selesai" : "Berhasil") : "Diproses",
         date: new Date(tx.createdAt).toLocaleDateString("id-ID", {
+          timeZone: "Asia/Jakarta",
           day: "numeric",
           month: "short",
           year: "numeric",

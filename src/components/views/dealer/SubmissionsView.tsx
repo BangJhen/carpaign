@@ -9,7 +9,9 @@ import {
   Check, 
   Eye, 
   CornerDownRight,
-  Inbox
+  Inbox,
+  ExternalLink,
+  Copy
 } from "lucide-react";
 import { Card } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
@@ -781,24 +783,83 @@ export function SubmissionsView({
               {/* Scrollable Content */}
               <div className="overflow-y-auto p-5 space-y-5">
                 {/* Simulated Video Player */}
-                <div className="relative aspect-video w-full rounded-xl overflow-hidden bg-black border border-white/10 flex items-center justify-center group">
-                  {/* eslint-disable-next-line @next/next/no-img-element */}
-                  <img
-                    src={previewItem.thumbnail}
-                    alt={previewItem.campaign}
-                    className="w-full h-full object-cover opacity-85"
-                  />
-                  <div className="absolute inset-0 bg-black/40 flex items-center justify-center">
-                    <div className="size-14 rounded-full bg-white/20 backdrop-blur-md border border-white/40 flex items-center justify-center text-white shadow-2xl hover:scale-105 transition-transform cursor-pointer">
-                      <Play className="size-6 ml-0.5" />
+                  <div className="relative aspect-video w-full rounded-xl overflow-hidden bg-black border border-white/10 flex items-center justify-center group">
+                    {/* eslint-disable-next-line @next/next/no-img-element */}
+                    <img
+                      src={previewItem.thumbnail}
+                      alt={previewItem.campaign}
+                      className="w-full h-full object-cover opacity-85"
+                    />
+                    {previewItem.videoUrl ? (
+                      <a
+                        href={previewItem.videoUrl}
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        title="Buka video di platform asli"
+                        className="absolute inset-0 bg-black/40 hover:bg-black/30 flex items-center justify-center transition-colors"
+                      >
+                        <div className="size-14 rounded-full bg-white/20 backdrop-blur-md border border-white/40 flex items-center justify-center text-white shadow-2xl hover:scale-105 transition-transform cursor-pointer">
+                          <Play className="size-6 ml-0.5" />
+                        </div>
+                      </a>
+                    ) : (
+                      <div className="absolute inset-0 bg-black/40 flex items-center justify-center">
+                        <div className="size-14 rounded-full bg-white/20 backdrop-blur-md border border-white/40 flex items-center justify-center text-white shadow-2xl">
+                          <Play className="size-6 ml-0.5" />
+                        </div>
+                      </div>
+                    )}
+                    <div className="absolute bottom-3 left-3 px-2.5 py-1 rounded bg-black/70 backdrop-blur-md border border-white/10 text-[10px] font-medium text-white flex items-center gap-2 pointer-events-none">
+                      <SocialIcon platform={previewItem.platform} className="size-3.5 text-white" />
+                      <span>{previewItem.platform}</span>
+                      <span className="text-white/60">{previewItem.duration}</span>
                     </div>
                   </div>
-                  <div className="absolute bottom-3 left-3 px-2.5 py-1 rounded bg-black/70 backdrop-blur-md border border-white/10 text-[10px] font-medium text-white flex items-center gap-2">
-                    <SocialIcon platform={previewItem.platform} className="size-3.5 text-white" />
-                    <span>{previewItem.platform}</span>
-                    <span className="text-white/60">{previewItem.duration}</span>
-                  </div>
-                </div>
+
+                  {/* Direct Social Media Video Link */}
+                  {previewItem.videoUrl && (
+                    <div className="p-3.5 rounded-xl bg-white/[0.03] border border-white/10 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                      <div className="min-w-0">
+                        <p className="text-[10px] font-mono uppercase tracking-wider text-white/45 mb-0.5">
+                          Tautan Video {previewItem.platform}
+                        </p>
+                        <a
+                          href={previewItem.videoUrl}
+                          target="_blank"
+                          rel="noopener noreferrer"
+                          className="text-xs font-medium text-primary hover:underline truncate block"
+                        >
+                          {previewItem.videoUrl}
+                        </a>
+                      </div>
+                      <div className="flex items-center gap-2 shrink-0">
+                        <Button
+                          type="button"
+                          variant="outline"
+                          size="sm"
+                          onClick={() => {
+                            if (previewItem.videoUrl) {
+                              navigator.clipboard.writeText(previewItem.videoUrl);
+                              toast.success("Tautan video disalin ke clipboard");
+                            }
+                          }}
+                          className="h-8 px-3 text-[11px] border-white/10 bg-white/5 hover:bg-white/10 text-white rounded-lg gap-1.5"
+                        >
+                          <Copy className="size-3" />
+                          <span>Salin</span>
+                        </Button>
+                        <a
+                          href={previewItem.videoUrl}
+                          target="_blank"
+                          rel="noopener noreferrer"
+                          className="inline-flex items-center justify-center gap-1.5 h-8 px-3 rounded-lg text-[11px] font-semibold bg-primary text-black hover:bg-primary/90 transition-colors"
+                        >
+                          <span>Buka Video</span>
+                          <ExternalLink className="size-3" />
+                        </a>
+                      </div>
+                    </div>
+                  )}
 
                 {/* Creator Details */}
                 <div className="p-4 rounded-xl bg-white/[0.02] border border-white/5 space-y-3">

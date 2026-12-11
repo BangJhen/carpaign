@@ -39,7 +39,7 @@ export default async function BillingPage() {
     available={account?.available ?? 0}
     reserved={account?.reserved ?? 0}
     demoEnabled={isDemoFinanceEnabled()}
-    entries={rows.map((row) => ({ ...row, createdAt: row.createdAt.toLocaleString("id-ID") }))}
-    payments={payments.map((row) => ({ ...row, createdAt: row.createdAt.toLocaleString("id-ID") }))}
+    entries={rows.map((row) => ({ ...row, createdAt: row.createdAt.toLocaleString("id-ID", { timeZone: "Asia/Jakarta" }) }))}
+    payments={payments.map((row) => ({ ...row, createdAt: row.createdAt.toLocaleString("id-ID", { timeZone: "Asia/Jakarta" }) }))}
   />;
 }

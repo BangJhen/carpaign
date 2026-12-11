@@ -172,6 +172,7 @@ export default async function CreatorDashboardPage() {
             : "Rp0",
           rawEarnings: isApproved ? row.compensation : 0,
           date: new Date(row.createdAt).toLocaleDateString("id-ID", {
+            timeZone: "Asia/Jakarta",
             day: "numeric",
             month: "short",
             year: "numeric",

@@ -53,13 +53,14 @@ export default async function DealerLeadsPage() {
     campaignTitle: click.campaignTitle,
     creatorName: click.creatorName,
     status: click.status,
-    createdAtLabel: click.createdAt.toLocaleString("id-ID", {
+    createdAtLabel: `${click.createdAt.toLocaleString("id-ID", {
+      timeZone: "Asia/Jakarta",
       day: "numeric",
       month: "short",
       year: "numeric",
       hour: "2-digit",
       minute: "2-digit",
-    }),
+    })} WIB`,
   }));
 
   return (

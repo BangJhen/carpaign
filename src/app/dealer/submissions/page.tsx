@@ -66,12 +66,13 @@ export default async function SubmissionsPage() {
       platform: row.platform,
       duration: `${row.reportedViews.toLocaleString("id-ID")} views`,
       compensation: `Rp${row.compensation.toLocaleString("id-ID")}`,
-      submittedAt: new Date(row.createdAt).toLocaleString("id-ID", {
+      submittedAt: `${new Date(row.createdAt).toLocaleString("id-ID", {
+        timeZone: "Asia/Jakarta",
         day: "numeric",
         month: "short",
         hour: "2-digit",
         minute: "2-digit",
-      }),
+      })} WIB`,
       thumbnail:
         row.campaignThumbnail ||
         "https://images.unsplash.com/photo-1541899481282-d53bffe3c35d?w=800&auto=format&fit=crop&q=80",
